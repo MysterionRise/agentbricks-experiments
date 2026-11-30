@@ -4,13 +4,15 @@ repos:
     rev: v4.6.0
     hooks:
       - id: trailing-whitespace
-        exclude: ^data/corpus/
+        exclude: ^packs/[^/]+/corpus/
       - id: end-of-file-fixer
+        exclude: ^agents/[^/]+/ui/.*\.min\.js$
       - id: check-yaml
       - id: check-toml
       - id: check-json
       - id: check-merge-conflict
       - id: check-added-large-files
+        exclude: ^agents/[^/]+/uv\.lock$   # app lockfile for reproducible deploys
         args: ["--maxkb=500"]
       - id: debug-statements
       - id: check-case-conflict
@@ -33,9 +35,11 @@ repos:
         additional_dependencies:
           - "pydantic>=2.0"
           - "pydantic-settings>=2.3.0"
-          - "databricks-sdk>=0.154.0"
+          - "databricks-sdk>=0.171.0"
           - "mlflow>=3.17,<3.18"
           - "pandas-stubs>=2.0"
+          - "types-PyYAML>=6.0"
+          - "fpdf2>=2.8"
         args: ["--config-file=pyproject.toml", "src/"]
         pass_filenames: false
 
@@ -46,7 +50,7 @@ repos:
       - id: bandit
         args: ["-c", "pyproject.toml"]
         # Notebooks run inside the workspace and write to /tmp by design.
-        exclude: "^(tests|notebooks)/"
+        exclude: "^(tests|notebooks|agents)/"
 
   # -- Secrets: gitleaks -------------------------------------------------------
   - repo: https://github.com/gitleaks/gitleaks

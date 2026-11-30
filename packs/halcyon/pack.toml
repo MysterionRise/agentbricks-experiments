@@ -1,0 +1,22 @@
+# Halcyon Freight: the frozen Phase 1 baseline.
+# A legacy Knowledge Assistant over a fictional employee handbook, gated by the
+# MLflow eval in src/abx/gate.py. Kept unchanged so the migration to Genie Agents
+# and the Agent Bricks CLI can be scored against it (docs/adr/0005).
+
+[pack]
+name = "halcyon"
+title = "Halcyon Freight handbook (legacy Knowledge Assistant baseline)"
+frozen = true
+# sha256 of evals/seed.jsonl, first 8 hex characters. `abx validate` fails when
+# the file changes; a frozen pack's seed is never edited.
+seed_sha8 = "8b667431"
+kinds = ["direct", "multi_doc", "out_of_scope"]
+targets = ["ka"]
+corpus = "corpus"
+seed = "evals/seed.jsonl"
+
+# Defaults for this pack. ABX_* environment variables and --set still win.
+[settings]
+schema = "halcyon"
+volume = "ka_data"
+experiment_path = "/Shared/abx/handbook-ka"

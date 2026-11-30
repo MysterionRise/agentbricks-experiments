@@ -1,32 +1,43 @@
 # Agent Bricks, run like a product
 
-> **Status, 2026-11-04.** Databricks marked Knowledge Assistant and Supervisor Agent
-> as legacy on 2026-10-12: keep existing ones, build new agents with Genie Agents or
-> the Agent Bricks CLI. This repo keeps its Knowledge Assistant as the baseline and
-> migrates in Phase 2, judged by the same eval gate. No workspace run has been
-> published yet; `reports/latest.md` says so until one is.
+> **Status, 2026-11-30.** Main demo: the **NovaClean Commercial Control Tower**. It runs on a governed semantic layer, a Genie Agent defined as code, a docs-to-data pipeline, a knowledge graph and an Agent Bricks CLI copilot, and each part is gated. The legacy Knowledge Assistant over Halcyon Freight is kept as a frozen baseline in `packs/halcyon`. Databricks made Knowledge Assistant and Supervisor Agent legacy on 2026-10-12; see ADR 0005.
+
+## NovaClean: "Where did the trade money go?"
+
+NovaClean Home Care is a fictional CPG company. It is the same company as the JBP Copilot fact pack. It sells to four retailers and loses trade money through deep promotions, over-claimed deductions and fines it never owed. The demo goes from *what happened* to *what we can recover, by when, and who must approve*. Every number it shows comes from code in this repository and is checked by a gate.
+
+| Layer | What it is | Built by | Gate |
+|---|---|---|---|
+| Data | 15 generated tables (sell-in, POS, promotions, deliveries, deductions, accruals, plan), scaled to the JBP fact base | `abx data load` | ground truth hash in tests |
+| Semantics | Ontology as code: comments, RELY keys, 42 foreign keys, data-class tags; 5 metric views | `abx semantic apply` | ontology checks in CI |
+| Documents | 272 PDFs (agreements, deal sheets, deduction notices) read by `ai_parse_document` and `ai_extract` | `abx extract run` | field accuracy 0.98 against truth |
+| Knowledge | Deduction assessments, knowledge graph with inferred edges, trusted UC functions, AI Search over the policy manual | `abx kg build`, `abx search deploy` | matches ground truth to the penny |
+| Genie Agent | "NovaClean Commercial Analyst": spec in git, diffed against the workspace, held-out benchmarks | `abx genie deploy`, `abx genie bench` | benchmark accuracy |
+| Copilot | Agent Bricks CLI (LangGraph): Genie as the user, UC functions, JBP plan, human-approved dispute drafts | `abx copilot render`, `agentbricks deploy` | seed v2 (M2) |
+
+The demo script is in [`docs/demos/01-trade-money.md`](docs/demos/01-trade-money.md). The decision record is [ADR 0005](docs/adr/0005-genie-agents-and-agent-bricks-cli.md).
+
+```bash
+export DATABRICKS_CONFIG_PROFILE=<profile>   # catalog abx_demo, warehouse abx-demo
+abx --pack novaclean data load && abx --pack novaclean semantic apply
+abx --pack novaclean extract run && abx --pack novaclean extract score
+abx --pack novaclean kg build && abx --pack novaclean search deploy
+abx --pack novaclean genie deploy && abx --pack novaclean genie bench
+abx --pack novaclean copilot render && (cd agents/nc-copilot && agentbricks deploy)
+```
+
+## The Halcyon baseline
 
 A Databricks **Knowledge Assistant** taken from "it answers in the Playground" to
 "it is deployed from code, gated by an evaluation, and its cost is on a page".
-The agent itself is managed by Databricks. Everything that makes it safe to put in
-front of people is in this repository.
-
-| Question a CTO gets asked | Where the answer lives |
-|---|---|
-| Can we rebuild it in a new workspace? | `databricks.yml`, `resources/jobs.yml`, `abx setup` / `abx deploy` |
-| How do we know it is good enough? | `evals/seed.jsonl`, `[tool.abx.gate]` in `pyproject.toml`, `abx eval` |
-| What does it cost per thousand questions? | `abx cost` over system tables, `reports/latest.md` |
-| Why Agent Bricks and not our own stack? | `docs/adr/0001-why-agent-bricks.md` |
-| What are we locked into? | `docs/adr/0004-portability.md` |
-| What would you tell the board? | `docs/cto-brief.md` |
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    corpus[data/corpus/*.md] -->|abx setup| vol[(UC volume<br/>knowledge/)]
+    corpus[packs/halcyon/corpus/*.md] -->|abx setup| vol[(UC volume<br/>knowledge/)]
     vol -->|abx deploy| ka[Knowledge Assistant<br/>serving endpoint]
-    seed[evals/seed.jsonl] -->|abx eval| ds[(UC eval dataset)]
+    seed[packs/halcyon/evals/seed.jsonl] -->|abx eval| ds[(UC eval dataset)]
     ds --> judge[mlflow.genai.evaluate<br/>5 judges]
     ka --> judge
     judge --> gate{gate<br/>pyproject thresholds}
@@ -55,7 +66,7 @@ databricks bundle run eval_job -t dev       # exits 1 if the gate fails
 
 Or without the bundle, from a laptop with `DATABRICKS_HOST` and
 `DATABRICKS_TOKEN` set: `abx setup && abx deploy && abx eval && abx cost`.
-Set `ABX_CATALOG` and `ABX_SCHEMA` if you cannot write to `main.ab_demo`.
+Set `ABX_CATALOG` and `ABX_SCHEMA` if you cannot write to `abx_demo.halcyon`.
 
 The eval job needs `databricks-agents` for the managed judges; the bundle
 installs it. `abx cost` needs `ABX_SQL_WAREHOUSE_ID`.
@@ -76,7 +87,7 @@ to the assistant as examples.
 | Safety | all | 0 failures |
 | Retrieval groundedness | direct + multi_doc | reported, not gated yet |
 
-Thresholds are in `pyproject.toml` under `[tool.abx.gate]`, so changing one is a
+Thresholds are in `pyproject.toml` under `[tool.abx.gate.ka]`, so changing one is a
 reviewed diff. `docs/adr/0002-eval-gate.md` explains the choices.
 
 ## Latest run
@@ -102,8 +113,8 @@ Until the first real run it says so instead of showing numbers.
 
 ```
 src/abx/            config, corpus, ka (deploy), seed, gate, evaluate, cost, report, cli
-data/corpus/        13 handbook documents (fictional Halcyon Freight)
-evals/seed.jsonl    39 questions with expected facts or refusal guidelines
+packs/halcyon/      frozen baseline: pack.toml, corpus/ (13 handbook docs, fictional
+                    Halcyon Freight), evals/seed.jsonl (39 questions)
 databricks.yml      Asset Bundle; resources/jobs.yml holds the four jobs
 docs/adr/           decisions: why Agent Bricks, the gate, cost & governance, portability
 docs/cto-brief.md   one page for a non-engineer

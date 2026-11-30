@@ -1,0 +1,136 @@
+# NovaClean Commercial Analyst: a Genie Agent defined as code.
+#
+# `abx --pack novaclean genie deploy` compiles this file plus the ontology into a
+# serialized_space and updates the Genie Agent with this title (or creates it).
+# `genie diff` shows what differs in the workspace; `genie bench` runs the
+# held-out benchmarks in benchmarks.yaml and applies [tool.abx.gate.genie].
+#
+# Table and metric view names are short; the compiler qualifies them with the
+# pack's catalog and schema. Column descriptions and synonyms come from the
+# ontology, so they are written once.
+
+title: NovaClean Commercial Analyst
+description: >-
+  Ask about NovaClean Home Care's trade spend, gross-to-net, promotions,
+  deductions, OTIF and performance against plan for MaxiMart, ValuDepot,
+  FreshHold and PrimaStore. Built on governed metric views. Synthetic data.
+parent_path: /Shared/abx
+
+metric_views: [gtn_metrics, plan_metrics, promo_metrics, deduction_metrics, otif_metrics]
+tables: [deduction_assessments, promotions, deductions, deliveries, dc_closures, retailer_dcs, retailers, products]
+
+# Categorical columns users name directly; Genie matches their values.
+entity_matching:
+  deduction_assessments: [verdict, retailer_name, reason_code]
+  promotions: [promo_name, mechanic]
+  deductions: [reason_code]
+  retailer_dcs: [dc_name]
+  retailers: [retailer_name]
+  products: [product_name, pack_format]
+  # Metric view dimensions
+  gtn_metrics: [Retailer, Category, GTN Line]
+  plan_metrics: [Retailer, Category]
+  promo_metrics: [Promotion, Retailer, Brand, Mechanic, Depth Band]
+  deduction_metrics: [Retailer, Category, Reason]
+  otif_metrics: [Retailer, Distribution Centre, Category]
+
+text_instruction: |
+  NovaClean Home Care is a fictional home and fabric care manufacturer. All money is in GBP. The fiscal year is the calendar year and quarters are written like 2026-Q3. Data runs from January 2025 to the week of 23 November 2026, so the latest complete quarter is 2026-Q3 and 2026-Q4 is partial.
+  Answer KPI questions from the metric views with MEASURE(): gross-to-net, trade spend and net revenue realisation from gtn_metrics; performance against plan from plan_metrics (Realisation Gap Points is positive when below plan); promotion effectiveness from promo_metrics; deductions from deduction_metrics; service levels from otif_metrics. Use the raw tables only for row-level detail such as a single promotion, deduction, delivery or DC closure.
+  Rates and shares are fractions (0.05 means 5%). Use the governed rate measures (Trade Spend Rate, Promo Funding Rate, Net Revenue Realisation, OTIF, Fill Rate) instead of dividing measures yourself, and never multiply them by 100.
+  Promo ROI below 1.0 means the promotion lost money after the post-promotion dip. Unresolved deductions are promo deductions above what NovaClean accrued for that promotion, such as over-claims and duplicate claims.
+  Whether a deduction is valid comes from deduction_assessments, which checks each deduction against its retailer notice, the signed deal sheet and the trade agreement extracted from the PDFs. Use recoverable_deductions(retailer) for what can still be disputed and deduction_evidence(deduction_id) for the evidence behind one deduction; always quote its evidence text and the approver role. These table functions return rows: select, filter, count or sum on top of them so the result answers exactly what was asked. Days left count from the business date (30 November 2026). Wider policy questions (promotion rules, data handling) are answered from the NovaClean Commercial Policy Manual, not from this data.
+
+sample_questions:
+  - Which retailer and category is furthest below plan this year?
+  - Show the gross-to-net bridge for MaxiMart Laundry Detergents in 2026-Q3.
+  - Which promotions in 2026-Q3 lost money?
+  - How have OTIF and fill rate moved at each MaxiMart DC this year?
+  - What did each retailer deduct by reason in 2026?
+
+example_sqls:
+  - question: Show the gross-to-net bridge for FreshHold in 2026-Q2.
+    usage_guidance: Gross-to-net bridge for one retailer and period; one column per bridge line.
+    sql: |
+      SELECT MEASURE(`Gross Sales`) AS gross_sales,
+             MEASURE(`Off-Invoice`) AS off_invoice,
+             MEASURE(`Promo Funding`) AS promo_funding,
+             MEASURE(`Growth Rebates`) AS growth_rebates,
+             MEASURE(`Unresolved Deductions`) AS unresolved_deductions,
+             MEASURE(`OTIF Fines`) AS otif_fines,
+             MEASURE(`Other Deductions`) AS other_deductions,
+             MEASURE(`Net Revenue`) AS net_revenue,
+             MEASURE(`Net Revenue Realisation`) AS realisation
+      FROM {{gtn_metrics}}
+      WHERE `Retailer` = 'FreshHold' AND `Fiscal Quarter` = '2026-Q2'
+  - question: How did ValuDepot's net revenue compare with plan by category in 2026?
+    usage_guidance: Plan versus actual by a dimension; rank by the realisation gap.
+    sql: |
+      SELECT `Category`,
+             MEASURE(`Actual Net Revenue`) AS actual_net_revenue,
+             MEASURE(`Planned Net Revenue`) AS planned_net_revenue,
+             MEASURE(`Net Revenue vs Plan`) AS vs_plan,
+             MEASURE(`Realisation Gap Points`) AS gap_points
+      FROM {{plan_metrics}}
+      WHERE `Retailer` = 'ValuDepot' AND `Fiscal Year` = 2026
+      GROUP BY ALL
+      ORDER BY gap_points DESC
+  - question: Which five promotions made the most incremental gross profit in 2025?
+    usage_guidance: Rank promotions by a promo_metrics measure within a year.
+    sql: |
+      SELECT `Promotion`, `Retailer`,
+             MEASURE(`Incremental Gross Profit`) AS incremental_gross_profit,
+             MEASURE(`Promo ROI`) AS roi
+      FROM {{promo_metrics}}
+      WHERE `Fiscal Year` = 2025
+      GROUP BY ALL
+      ORDER BY incremental_gross_profit DESC
+      LIMIT 5
+  - question: How many 2025 promotions at each retailer had an ROI under the 1.0 hurdle?
+    usage_guidance: Filtering on a measure needs a CTE; never put MEASURE() in WHERE.
+    sql: |
+      WITH per_promo AS (
+        SELECT `Retailer`, `Promotion ID`, MEASURE(`Promo ROI`) AS roi
+        FROM {{promo_metrics}}
+        WHERE `Fiscal Year` = 2025
+        GROUP BY ALL
+      )
+      SELECT `Retailer`, COUNT_IF(roi < 1.0) AS below_hurdle, COUNT(*) AS promotions
+      FROM per_promo
+      GROUP BY ALL
+      ORDER BY below_hurdle DESC
+  - question: What trade spend rate did each retailer run at in 2025?
+    usage_guidance: Rates are governed measures returned as fractions; do not divide measures or scale by 100.
+    sql: |
+      SELECT `Retailer`, MEASURE(`Trade Spend Rate`) AS trade_spend_rate
+      FROM {{gtn_metrics}}
+      WHERE `Fiscal Year` = 2025
+      GROUP BY ALL
+      ORDER BY trade_spend_rate DESC
+  - question: Across all retailers, how much could each approver role sign off in disputes right now?
+    usage_guidance: Aggregate on top of a trusted table function; pass '' for every retailer.
+    sql: |
+      SELECT approver_role, COUNT(*) AS deductions, SUM(recoverable_gbp) AS recoverable_gbp
+      FROM {{fn:recoverable_deductions}}('')
+      GROUP BY ALL
+      ORDER BY recoverable_gbp DESC
+  - question: What was PrimaStore's OTIF by month in 2026?
+    usage_guidance: Service-level trend from otif_metrics.
+    sql: |
+      SELECT `Fiscal Month`, MEASURE(`OTIF`) AS otif, MEASURE(`Fill Rate`) AS fill_rate
+      FROM {{otif_metrics}}
+      WHERE `Retailer` = 'PrimaStore' AND `Fiscal Month` LIKE '2026-%'
+      GROUP BY ALL
+      ORDER BY `Fiscal Month`
+  - question: List MaxiMart's deductions above GBP 50,000 in 2026 with their references.
+    usage_guidance: Row-level deduction detail with the promotion or delivery referenced.
+    sql: |
+      SELECT d.deduction_id, d.deduction_date, d.reason_code, d.amount_gbp,
+             d.promo_id, p.promo_name, d.delivery_id, d.notice_path
+      FROM {{deductions}} d
+      LEFT JOIN {{promotions}} p ON p.promo_id = d.promo_id
+      WHERE d.retailer_id = 'MAXI' AND d.amount_gbp > 50000 AND YEAR(d.deduction_date) = 2026
+      ORDER BY d.amount_gbp DESC
+
+# Trusted UC functions (sql/functions), built by `abx kg build`.
+sql_functions: [recoverable_deductions, deduction_evidence, kg_neighbors]

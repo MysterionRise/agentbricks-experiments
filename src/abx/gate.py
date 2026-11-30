@@ -11,9 +11,9 @@ import json
 import tomllib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from abx.seed import ANSWERABLE, KINDS, Kind, SeedRecord, question_from_inputs
 
@@ -51,8 +51,29 @@ APPLIES: dict[str, frozenset[str]] = {
 GATED: frozenset[str] = frozenset({CORRECTNESS, RELEVANCE, GUIDELINES, SAFETY})
 
 
+def load_gate_table(path: Path, section: str) -> dict[str, Any]:
+    """Read ``[tool.abx.gate.<section>]``; a missing table is an error, not a default."""
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    try:
+        table = data["tool"]["abx"]["gate"][section]
+    except KeyError as exc:
+        msg = f"{path}: missing [tool.abx.gate.{section}]"
+        raise ValueError(msg) from exc
+    if not isinstance(table, dict):
+        msg = f"{path}: [tool.abx.gate.{section}] must be a table"
+        raise ValueError(msg)
+    return table
+
+
 class GateThresholds(BaseModel):
-    """Thresholds read from ``[tool.abx.gate]`` in pyproject.toml."""
+    """Thresholds for an answer-quality gate, from ``[tool.abx.gate.<target>]``.
+
+    Unknown keys are rejected, so a typo in a threshold name fails loudly
+    instead of silently leaving the default gate in place.
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
     min_correctness_mean: float = Field(ge=0, le=1)
     min_relevance_mean: float = Field(ge=0, le=1)
@@ -61,16 +82,9 @@ class GateThresholds(BaseModel):
     min_rows_evaluated: int = Field(ge=1)
 
     @classmethod
-    def from_pyproject(cls, path: Path) -> GateThresholds:
-        """Load thresholds; a missing table is a configuration error, not a default."""
-        with path.open("rb") as fh:
-            data = tomllib.load(fh)
-        try:
-            table = data["tool"]["abx"]["gate"]
-        except KeyError as exc:
-            msg = f"{path}: missing [tool.abx.gate]"
-            raise ValueError(msg) from exc
-        return cls.model_validate(table)
+    def from_pyproject(cls, path: Path, section: str = "ka") -> Self:
+        """Load the thresholds of one gated target (``ka``, ``copilot``)."""
+        return cls.model_validate(load_gate_table(path, section))
 
 
 @dataclass(frozen=True)

@@ -19,6 +19,7 @@ from abx.seed import load_seed, to_mlflow_records
 
 pytestmark = pytest.mark.contract
 
+HALCYON_SEED = "packs/halcyon/evals/seed.jsonl"
 SUBSET = ("d01", "d05", "m01", "o01", "o02")
 
 
@@ -51,7 +52,7 @@ def fake_guidelines(expectations):
 
 
 def _evaluate(repo_root, scorers) -> tuple[pd.DataFrame, list]:
-    seed = [r for r in load_seed(repo_root / "evals" / "seed.jsonl") if r.id in SUBSET]
+    seed = [r for r in load_seed(repo_root / HALCYON_SEED) if r.id in SUBSET]
     result = mlflow.genai.evaluate(
         data=to_mlflow_records(seed, "responses"), predict_fn=stub_agent, scorers=scorers
     )
@@ -178,7 +179,7 @@ def _local_exists(name: str) -> bool:
 def test_dataset_is_created_once_and_matches_the_seed(local_mlflow, repo_root):
     from abx.evaluate import ensure_dataset
 
-    seed = [r for r in load_seed(repo_root / "evals" / "seed.jsonl") if r.id in SUBSET]
+    seed = [r for r in load_seed(repo_root / HALCYON_SEED) if r.id in SUBSET]
     first = ensure_dataset("c.s.handbook_eval_test", seed, "responses", local_mlflow, _local_exists)
     again = ensure_dataset("c.s.handbook_eval_test", seed, "responses", local_mlflow, _local_exists)
     assert len(first.to_df()) == len(again.to_df()) == len(seed)
@@ -187,7 +188,7 @@ def test_dataset_is_created_once_and_matches_the_seed(local_mlflow, repo_root):
 def test_stale_rows_are_caught_not_evaluated(local_mlflow, repo_root):
     from abx.evaluate import DatasetMismatchError, ensure_dataset
 
-    seed = [r for r in load_seed(repo_root / "evals" / "seed.jsonl") if r.id in SUBSET]
+    seed = [r for r in load_seed(repo_root / HALCYON_SEED) if r.id in SUBSET]
     ensure_dataset("c.s.reused", seed, "responses", local_mlflow, _local_exists)
     # A question removed from the seed would linger in an upsert-only dataset.
     with pytest.raises(DatasetMismatchError, match="has 5 rows, the seed has 4"):
@@ -202,7 +203,7 @@ def always_relevant(inputs):
 def test_full_path_from_dataset_to_gate_summary(local_mlflow, repo_root):
     from abx.evaluate import build_scorers, ensure_dataset, evaluate_dataset
 
-    seed = [r for r in load_seed(repo_root / "evals" / "seed.jsonl") if r.id in SUBSET]
+    seed = [r for r in load_seed(repo_root / HALCYON_SEED) if r.id in SUBSET]
     dataset = ensure_dataset("c.s.full_path", seed, "responses", local_mlflow, _local_exists)
     judges = {
         "correctness": strict_correctness,

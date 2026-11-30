@@ -9,7 +9,7 @@ from abx.corpus import ensure_schema_and_volume, load_corpus, upload_corpus
 
 
 def test_repo_corpus_loads(repo_root: Path):
-    docs = load_corpus(repo_root / "data" / "corpus")
+    docs = load_corpus(repo_root / "packs" / "halcyon" / "corpus")
     assert len(docs) >= 10
     assert docs[0].name.startswith("00-")
     assert all(d.text.startswith("# ") for d in docs)
@@ -25,11 +25,11 @@ def test_ensure_creates_missing_objects(settings: Settings):
     w.schemas.get.side_effect = NotFound("no schema")
     w.volumes.read.side_effect = NotFound("no volume")
     ensure_schema_and_volume(w, settings)
-    w.schemas.create.assert_called_once_with(name="ab_demo", catalog_name="main")
+    w.schemas.create.assert_called_once_with(name="halcyon", catalog_name="abx_demo")
     kwargs = w.volumes.create.call_args.kwargs
     assert (kwargs["catalog_name"], kwargs["schema_name"], kwargs["name"]) == (
-        "main",
-        "ab_demo",
+        "abx_demo",
+        "halcyon",
         "ka_data",
     )
 

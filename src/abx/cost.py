@@ -18,10 +18,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from databricks.sdk.service.sql import (
-    StatementParameterListItem,
-    StatementState,
-)
+from abx.sql import SqlError, first_row, run_statement
 
 if TYPE_CHECKING:
     from databricks.sdk import WorkspaceClient
@@ -102,32 +99,18 @@ class CostSummary:
         }
 
 
-class CostQueryError(RuntimeError):
-    """A system-table query did not succeed."""
+# Kept for callers that caught the old name; every query error is now a SqlError.
+CostQueryError = SqlError
 
 
 def _run_query(
     w: WorkspaceClient, warehouse_id: str, sql: str, endpoint_name: str, window_days: int
 ) -> list[Any]:
-    """Execute one statement synchronously and return the first row's values."""
-    response = w.statement_execution.execute_statement(
-        statement=sql,
-        warehouse_id=warehouse_id,
-        parameters=[
-            StatementParameterListItem(name="endpoint_name", value=endpoint_name),
-            StatementParameterListItem(name="window_days", value=str(window_days), type="INT"),
-        ],
-        wait_timeout="50s",
+    """Execute one parameterised statement and return the first row's values."""
+    rows = run_statement(
+        w, warehouse_id, sql, {"endpoint_name": endpoint_name, "window_days": window_days}
     )
-    status = response.status
-    if status is None or status.state != StatementState.SUCCEEDED:
-        detail = status.error.message if status and status.error else "unknown"
-        msg = f"statement {response.statement_id} state={getattr(status, 'state', None)}: {detail}"
-        raise CostQueryError(msg)
-    data = response.result.data_array if response.result else None
-    if not data:
-        return []
-    return list(data[0])
+    return list(first_row(rows))
 
 
 def _int(value: object) -> int:

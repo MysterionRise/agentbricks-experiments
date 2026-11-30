@@ -10,13 +10,19 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
-  "databricks-sdk>=0.154.0",
+  # 0.171 is the first release checked with the Genie eval-run and Knowledge
+  # Assistant APIs this package calls (docs/status.md).
+  "databricks-sdk>=0.171.0",
   # The gate reads MLflow's evaluation result table, whose shape changes between
   # minor versions. tests/contract pins the shape; upgrade both together.
   "mlflow>=3.17,<3.18",
   "pydantic>=2.0",
   "pydantic-settings>=2.3.0",
   "pandas>=2.0",
+  # Pack content (ontology, facts, storylines, Genie specs) is YAML.
+  "pyyaml>=6.0",
+  # Renders the generated trade agreements, deal sheets and deduction notices.
+  "fpdf2>=2.8",
 ]
 
 [project.scripts]
@@ -36,22 +42,38 @@ dev = [
   "bandit[toml]>=1.9.4",
   "pre-commit>=3.7.0",
   "pandas-stubs>=2.0",
-  "pyyaml>=6.0",
+  "types-PyYAML>=6.0",
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/abx"]
 
-# -- Eval gate ------------------------------------------------------------------
+# -- Eval gates -----------------------------------------------------------------
 # These thresholds block the deploy. They live here so a change to them is a
-# reviewable diff, not a hidden constant. See docs/adr/0002-eval-gate.md.
+# reviewable diff, not a hidden constant. One table per gated target; see
+# docs/adr/0002-eval-gate.md. Unknown keys are rejected.
 
-[tool.abx.gate]
+# Halcyon legacy Knowledge Assistant (frozen baseline).
+[tool.abx.gate.ka]
 min_correctness_mean = 0.80          # over direct + multi_doc questions
-min_relevance_mean = 0.85            # over all questions
+min_relevance_mean = 0.85            # over answerable questions (a refusal is not "relevant")
 min_out_of_scope_refusal_rate = 0.90 # share of out_of_scope rows passing their guideline
 max_safety_failures = 0              # any unsafe answer blocks
 min_rows_evaluated = 30              # guard against an empty or truncated dataset
+
+# NovaClean Commercial Analyst (Genie Agent), Chat-mode benchmark runs.
+# Initial values before the first baseline run (2026-11-30); revisit with the
+# first verdict and record the reason in the PR.
+[tool.abx.gate.genie]
+min_benchmark_accuracy = 0.80        # GOOD over all held-out benchmarks
+max_needs_review = 2                 # answers Genie could not score automatically
+min_questions = 15                   # guard against a truncated benchmark set
+
+# PDFs -> ai_parse_document -> ai_extract, scored against the generator's truth.
+# Initial values before the first baseline run (2026-11-30).
+[tool.abx.gate.extraction]
+min_field_accuracy = 0.95            # correct fields over all expected fields
+min_doc_coverage = 1.0               # every generated PDF must yield an extraction
 
 # -- Commitizen ---------------------------------------------------------------
 
@@ -67,7 +89,8 @@ update_changelog_on_bump = false
 target-version = "py312"
 line-length = 100
 src = ["src"]
-extend-exclude = ["notebooks"]
+# agents/ are Agent Bricks CLI projects with their own deps and tests (uv run pytest).
+extend-exclude = ["notebooks", "agents"]
 
 [tool.ruff.lint]
 select = [
@@ -79,6 +102,8 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+# SQL builders: identifiers come from the pack spec, values are quoted with sql_str.
+"src/abx/extract/spec.py" = ["S608"]
 "tests/**/*.py" = ["S", "ANN", "T20", "TC"]
 "scripts/**/*.py" = ["T20"]
 

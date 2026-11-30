@@ -1,6 +1,6 @@
 """The hand-written evaluation seed and its conversion into MLflow dataset records.
 
-``evals/seed.jsonl`` is the single source of truth for what "good" means. It is
+A pack's ``evals/seed.jsonl`` is the single source of truth for what "good" means. It is
 validated on load so a malformed row fails in CI, not in the workspace. The seed
 is never fed to the assistant as examples: it is a held-out test set.
 """
@@ -9,19 +9,68 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from pathlib import Path
 
-Kind = Literal["direct", "multi_doc", "out_of_scope"]
+Kind = Literal[
+    # Halcyon (frozen legacy Knowledge Assistant baseline)
+    "direct",
+    "multi_doc",
+    "out_of_scope",
+    # NovaClean copilot: questions that need a specific tool or several of them
+    "policy",
+    "structured",
+    "mixed",
+    "graph",
+    "action",
+]
 RequestShape = Literal["responses", "chat"]
 
-KINDS: tuple[Kind, ...] = ("direct", "multi_doc", "out_of_scope")
-ANSWERABLE: tuple[Kind, ...] = ("direct", "multi_doc")
+
+@dataclass(frozen=True)
+class KindRule:
+    """What a well-formed row of one kind must carry.
+
+    ``answerable`` rows need expected facts (``structured`` rows may use exact
+    ``expected_values`` instead); unanswerable rows need a refusal guideline and
+    no facts. ``min_tools`` is the number of ``expected_tools`` the router must
+    call, which the routing scorer checks.
+    """
+
+    answerable: bool
+    min_sources: int = 0
+    min_tools: int = 0
+    needs_action: bool = False
+    values_may_replace_facts: bool = False
+
+
+KIND_RULES: dict[Kind, KindRule] = {
+    "direct": KindRule(answerable=True),
+    "multi_doc": KindRule(answerable=True, min_sources=2),
+    "out_of_scope": KindRule(answerable=False),
+    "policy": KindRule(answerable=True, min_sources=1, min_tools=1),
+    "structured": KindRule(answerable=True, min_tools=1, values_may_replace_facts=True),
+    "mixed": KindRule(answerable=True, min_tools=2),
+    "graph": KindRule(answerable=True, min_tools=1),
+    "action": KindRule(answerable=True, min_tools=1, needs_action=True),
+}
+KINDS: tuple[Kind, ...] = tuple(KIND_RULES)
+ANSWERABLE: tuple[Kind, ...] = tuple(k for k, r in KIND_RULES.items() if r.answerable)
+
+
+class ExpectedAction(BaseModel):
+    """An action the agent must take: the tool and the arguments that matter."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: str = Field(min_length=1)
+    args: dict[str, str | float | int | bool] = Field(default_factory=dict)
 
 
 class SeedRecord(BaseModel):
@@ -33,22 +82,43 @@ class SeedRecord(BaseModel):
     expected_facts: list[str] = Field(default_factory=list)
     guidelines: list[str] = Field(default_factory=list)
     source_docs: list[str] = Field(default_factory=list)
+    # Agent rows only. Tools the router must call, and must not call.
+    expected_tools: list[str] = Field(default_factory=list)
+    forbidden_tools: list[str] = Field(default_factory=list)
+    # Exact numbers the answer must state, e.g. {"recoverable_eur": 48210.0}.
+    expected_values: dict[str, float] = Field(default_factory=dict)
+    action: ExpectedAction | None = None
 
     @model_validator(mode="after")
     def _check_shape(self) -> SeedRecord:
-        if self.kind in ANSWERABLE and not self.expected_facts:
-            msg = f"{self.id}: {self.kind} rows need at least one expected fact"
-            raise ValueError(msg)
-        if self.kind == "multi_doc" and len(self.source_docs) < 2:
-            msg = f"{self.id}: multi_doc rows must cite at least two source docs"
-            raise ValueError(msg)
-        if self.kind == "out_of_scope":
+        rule = KIND_RULES[self.kind]
+        if rule.answerable:
+            has_answer = bool(self.expected_facts) or (
+                rule.values_may_replace_facts and bool(self.expected_values)
+            )
+            if not has_answer:
+                msg = f"{self.id}: {self.kind} rows need at least one expected fact"
+                raise ValueError(msg)
+        else:
             if self.expected_facts:
-                msg = f"{self.id}: out_of_scope rows must not carry expected facts"
+                msg = f"{self.id}: {self.kind} rows must not carry expected facts"
                 raise ValueError(msg)
             if not self.guidelines:
-                msg = f"{self.id}: out_of_scope rows need a guideline for the judge"
+                msg = f"{self.id}: {self.kind} rows need a guideline for the judge"
                 raise ValueError(msg)
+        if len(self.source_docs) < rule.min_sources:
+            msg = f"{self.id}: {self.kind} rows must cite at least {rule.min_sources} source docs"
+            raise ValueError(msg)
+        if len(self.expected_tools) < rule.min_tools:
+            msg = f"{self.id}: {self.kind} rows need at least {rule.min_tools} expected tools"
+            raise ValueError(msg)
+        if rule.needs_action and self.action is None:
+            msg = f"{self.id}: {self.kind} rows need an expected action"
+            raise ValueError(msg)
+        overlap = set(self.expected_tools) & set(self.forbidden_tools)
+        if overlap:
+            msg = f"{self.id}: tools both expected and forbidden: {sorted(overlap)}"
+            raise ValueError(msg)
         return self
 
 
@@ -118,6 +188,16 @@ def to_mlflow_records(records: Iterable[SeedRecord], shape: RequestShape) -> lis
             expectations["expected_facts"] = list(record.expected_facts)
         if record.guidelines:
             expectations["guidelines"] = list(record.guidelines)
+        # Agent-only expectations. Absent keys keep Halcyon's records, and so its
+        # dataset hash, byte-for-byte what they were.
+        if record.expected_tools:
+            expectations["expected_tools"] = list(record.expected_tools)
+        if record.forbidden_tools:
+            expectations["forbidden_tools"] = list(record.forbidden_tools)
+        if record.expected_values:
+            expectations["expected_values"] = dict(record.expected_values)
+        if record.action is not None:
+            expectations["expected_action"] = record.action.model_dump()
         out.append(
             {
                 "inputs": build_request(record.question, shape),

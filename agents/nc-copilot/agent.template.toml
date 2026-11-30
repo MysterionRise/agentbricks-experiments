@@ -1,0 +1,56 @@
+# Committed template for agent.toml. `abx --pack novaclean copilot render` resolves
+# each "space:" placeholder to the id of the Genie Agent with that title and the
+# catalog and schema placeholders to the pack's names, then writes agent.toml.
+# agent.toml is committed as rendered for the demo workspace (the deploy syncs only
+# files git tracks); it holds Genie space ids, never hosts, tokens or user names.
+# Re-render it for any other workspace. `agentbricks deploy` also rewrites app.yaml
+# with deployment-specific env; keep the committed template (git update-index
+# --skip-worktree agents/nc-copilot/app.yaml hides those local changes).
+schema_version = 1
+
+[agent]
+framework = "langgraph"
+server = "agentbricks"
+deployment_name = "nc-copilot"
+
+[memory_store]
+name = "nc-copilot-memory"
+
+[session_store]
+name = "nc-copilot-sessions"
+
+[tracing]
+experiment_name = "/Shared/agentbricks_traces/nc-copilot-xjnyro"
+
+# Governed data, with the asking user's permissions (on-behalf-of).
+[[tools]]
+id = "commercial_analyst"
+auth = "user"
+source = {kind = "genie_agent", space_id = "{{space:NovaClean Commercial Analyst}}"}
+
+# The JBP Copilot's fact base: next year's plan (plan -> execute -> settle).
+[[tools]]
+id = "jbp_plan"
+auth = "user"
+source = {kind = "genie_agent", space_id = "{{space:NovaClean JBP Fact Base}}"}
+
+# Trusted UC functions (run as the app's service principal).
+[[tools]]
+id = "recoverable_deductions"
+auth = "app"
+source = {kind = "uc_function", function = "{{catalog}}.{{schema}}.recoverable_deductions"}
+
+[[tools]]
+id = "deduction_evidence"
+auth = "app"
+source = {kind = "uc_function", function = "{{catalog}}.{{schema}}.deduction_evidence"}
+
+[[tools]]
+id = "kg_neighbors"
+auth = "app"
+source = {kind = "uc_function", function = "{{catalog}}.{{schema}}.kg_neighbors"}
+
+[[tools]]
+id = "policy_search"
+auth = "app"
+source = {kind = "uc_function", function = "{{catalog}}.{{schema}}.policy_search"}

@@ -7,15 +7,17 @@ Bricks moves quickly; a stale row here is a bug.
 
 | Capability | Status | Confirmed | Used by |
 |---|---|---|---|
-| Knowledge Assistant | **Legacy** since 2026-10-12 (was GA); keep existing, don't build new | 2026-11-04 | `abx deploy` (Phase 1 baseline) |
+| Knowledge Assistant | **Legacy** since 2026-10-12 (was GA); keep existing, don't build new. Creation still works on the target workspace (spike, 2026-11-30) | 2026-11-30 | `abx --pack halcyon deploy` (frozen baseline) |
 | Knowledge Assistant files source from a UC volume | works for existing assistants | 2026-11-04 | `abx deploy` |
 | `databricks-sdk` `knowledge_assistants` API | available in 0.154.0 | 2026-11-04 | `src/abx/ka.py` |
 | Supervisor Agent (formerly Multi-Agent Supervisor) | **Legacy** since 2026-10-12; Supervisor API end of life 2026-09-30 | 2026-11-04 | not used |
 | `databricks-sdk` `supervisor_agents` API | available in 0.154.0 | 2026-11-04 | not used |
-| Genie Agents (formerly Genie Spaces), `w.genie` | GA; recommended for new low-code agents | 2026-11-04 | phase 2 |
-| Agent Bricks CLI (`databricks-agentbricks`, `agent.toml`) | Beta; recommended for new code agents | 2026-11-04 | phase 2 |
+| Genie Agents (formerly Genie Spaces), `w.genie` | GA; recommended for new low-code agents. SDK 0.171 has `create_space`/`update_space` (`serialized_space`) and `genie_create_eval_run` | 2026-11-30 | NovaClean Commercial Analyst (ADR 0005) |
+| Genie Agents: files in volumes | Public Preview; "Analyze Files in Volumes with Genie Agents" already on in the target workspace | 2026-11-30 | NovaClean (M3) |
+| Agent Bricks CLI (`databricks-agentbricks`, `agent.toml`) | Beta ("experimental" in its own help); installed 2026-11-30 | 2026-11-30 | `agents/nc-copilot` (ADR 0005) |
+| Agent memory and sessions (Lakebase-backed) | Beta; "Agent Memory Sessions" preview enabled 2026-11-30 | 2026-11-30 | `agents/nc-copilot` (M4) |
 | AI Search (formerly Vector Search) | renamed 2026-06 | 2026-11-04 | phase 2 |
-| Declarative Automation Bundles (formerly Asset Bundles) | renamed 2026-03; Databricks CLI v1.23.0 | 2026-11-04 | `databricks.yml` |
+| Declarative Automation Bundles (formerly Asset Bundles) | renamed 2026-03; Databricks CLI v1.28.0 validates the bundle | 2026-11-30 | `databricks.yml` |
 | AI Gateway on agent endpoints | inference tables only; no rate limits or usage tracking | 2026-11-04 | ADR 0003 |
 | Information Extraction | Beta per docs | 2026-10-20 | not used |
 | Custom LLM (`w.agent_bricks.create_custom_llm`) | in SDK; product status unverified | 2026-10-20 | not used |
@@ -40,6 +42,19 @@ Bricks moves quickly; a stale row here is a bug.
    `ABX_DEPLOY_REQUIRE_FRESH_INDEX=false` and record what the field holds.
 
 ## Change log
+
+### 2026-11-30
+
+- NovaClean Home Care becomes the main demo pack. Halcyon is frozen in
+  `packs/halcyon`. ADR 0005 records the move to Genie Agents and the Agent
+  Bricks CLI.
+- Target workspace prepared:
+  - catalog `abx_demo` with schemas `novaclean` and `halcyon`;
+  - a 2X-Small serverless warehouse `abx-demo` (5-minute auto-stop, tag
+    `project=abx`);
+  - the "Agent Memory Sessions" preview enabled.
+- Spike: a legacy Knowledge Assistant can still be created on this workspace.
+  It was created and deleted at once.
 
 ### 2026-11-04
 

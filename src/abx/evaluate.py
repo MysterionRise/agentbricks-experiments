@@ -210,6 +210,6 @@ def run_evaluation(
         run_name=f"eval-{endpoint_name}",
         tags={
             "abx.endpoint": endpoint_name,
-            "abx.seed": str(seed_path) if seed_path else "evals/seed.jsonl",
+            "abx.seed": str(seed_path) if seed_path else "packs/halcyon/evals/seed.jsonl",
         },
     )

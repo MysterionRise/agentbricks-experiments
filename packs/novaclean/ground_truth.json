@@ -7806,7 +7806,9 @@
   }
  },
  "row_counts": {
+  "approval_matrix": 4,
   "brands": 4,
+  "business_date": 1,
   "calendar_weeks": 99,
   "categories": 4,
   "commercial_plan": 32,
@@ -7844,7 +7846,9 @@
   "overclaim_gbp": 72154.31
  },
  "table_sha8": {
+  "approval_matrix": "316edc06",
   "brands": "5e4784a2",
+  "business_date": "caa3a938",
   "calendar_weeks": "b8c9a4e4",
   "categories": "6dd74829",
   "commercial_plan": "1499683a",

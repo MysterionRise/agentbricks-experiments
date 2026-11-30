@@ -92,6 +92,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("--out", type=Path, required=True)
     sem_sub.add_parser("apply", help="derived tables, tags, foreign keys and metric views")
 
+    p_extract = sub.add_parser("extract", help="PDFs to tables with ai_parse_document + ai_extract")
+    ext_sub = p_extract.add_subparsers(dest="extract_command", required=True)
+    p_run = ext_sub.add_parser("run", help="parse new PDFs, extract fields, rebuild typed tables")
+    p_run.add_argument("--fresh", action="store_true", help="drop the staging tables first")
+    p_score = ext_sub.add_parser("score", help="field accuracy against the ground truth (gate)")
+    p_score.add_argument("--pyproject", type=Path, default=DEFAULT_PYPROJECT)
+    p_score.add_argument("--out", type=Path, default=DEFAULT_OUT)
+
+    p_search = sub.add_parser("search", help="AI Search over the pack's corpus")
+    search_sub = p_search.add_subparsers(dest="search_command", required=True)
+    search_sub.add_parser("deploy", help="chunk, index and expose policy_search")
+
+    p_kg = sub.add_parser("kg", help="knowledge graph, deduction assessments and UC functions")
+    kg_sub = p_kg.add_subparsers(dest="kg_command", required=True)
+    kg_sub.add_parser("build", help="build sql/kg tables (after extraction) and sql/functions")
+
     p_genie = sub.add_parser("genie", help="the pack's Genie Agent, defined as code")
     genie_sub = p_genie.add_subparsers(dest="genie_command", required=True)
     p_render = genie_sub.add_parser("render", help="print or write the compiled serialized_space")
@@ -237,7 +253,93 @@ def cmd_data(args: argparse.Namespace, pack: Pack, settings: Settings | None) ->
     paths = sa.upload_tables(w, settings, files)
     sa.load_base_tables(w, wh, ont, sa.names_for(settings), paths)
     log.info("base tables loaded into %s", settings.schema_fqn)
+    from abx.extract.run import upload_docs
+
+    upload_docs(w, settings, world.docs)
     return 0
+
+
+def cmd_search(pack: Pack, settings: Settings) -> int:
+    """Chunk the corpus, sync the AI Search index and create policy_search."""
+    from databricks.sdk import WorkspaceClient
+
+    from abx import search
+    from abx.semantic import apply as sa
+
+    _, _, ont = _pack_inputs(pack)
+    w = WorkspaceClient()
+    wh = sa.resolve_warehouse(w, settings)
+    names = sa.names_for(settings)
+    n = search.load_chunks(w, wh, settings, ont, names, pack.corpus_dir)
+    search.ensure_endpoint(w, settings.search_endpoint)
+    index = search.ensure_index(w, settings.search_endpoint, names)
+    search.wait_index_ready(w, index, n)
+    search.create_search_function(w, wh, names, pack.path("sql/search/policy_search.sql"))
+    return 0
+
+
+def cmd_kg(pack: Pack, settings: Settings) -> int:
+    """Build the knowledge-graph tables, then create the UC functions over them."""
+    from databricks.sdk import WorkspaceClient
+
+    from abx.semantic import apply as sa
+
+    _, _, ont = _pack_inputs(pack)
+    w = WorkspaceClient()
+    wh = sa.resolve_warehouse(w, settings)
+    names = sa.names_for(settings)
+    built = sa.build_derived(w, wh, ont, names, pack.path("sql/kg"))
+    functions = sa.create_functions(w, wh, names, pack.path("sql/functions"))
+    sa.apply_semantics(w, wh, ont, names)
+    log.info("knowledge graph built: %s; functions: %s", built, functions)
+    return 0
+
+
+def cmd_extract(args: argparse.Namespace, pack: Pack, settings: Settings) -> int:
+    """Run the extraction pipeline, or score it against the ground truth."""
+    import json
+
+    import yaml
+    from databricks.sdk import WorkspaceClient
+
+    from abx.extract import run as xr
+    from abx.extract import spec as xs
+    from abx.semantic import apply as sa
+
+    _, _, ont = _pack_inputs(pack)
+    spec = xs.ExtractionSpec.model_validate(
+        yaml.safe_load(pack.path("extraction.yaml").read_text(encoding="utf-8"))
+    )
+    w = WorkspaceClient()
+    wh = sa.resolve_warehouse(w, settings)
+    names = sa.names_for(settings)
+    if args.extract_command == "run":
+        xr.run_extraction(w, wh, spec, ont, names, xr.docs_root(settings), fresh=args.fresh)
+        return 0
+    truth = json.loads(pack.path(pack.extra["files"]["ground_truth"]).read_text(encoding="utf-8"))
+    summary = xs.score(spec, truth["documents"], xr.fetch_responses(w, wh, names))
+    with args.pyproject.open("rb") as fh:
+        import tomllib
+
+        table = tomllib.load(fh)["tool"]["abx"]["gate"]["extraction"]
+    reasons = xs.apply_extraction_gate(summary, xs.ExtractionThresholds.model_validate(table))
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "extraction_summary.json").write_text(
+        json.dumps(summary.as_dict(), indent=2) + "\n", encoding="utf-8"
+    )
+    log.info(
+        "extraction: %d/%d documents, field accuracy %.3f",
+        summary.extracted,
+        summary.documents,
+        summary.field_accuracy,
+    )
+    for name, (ok, n) in sorted(summary.per_field.items()):
+        if ok < n:
+            log.warning("field %s: %d/%d", name, ok, n)
+    for reason in reasons:
+        log.error("gate: %s", reason)
+    log.info("extraction gate %s", "FAILED" if reasons else "PASSED")
+    return 1 if reasons else 0
 
 
 def cmd_semantic(args: argparse.Namespace, pack: Pack, settings: Settings) -> int:
@@ -462,6 +564,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_semantic(args, pack, settings)
     if args.command == "genie":
         return cmd_genie(args, pack, settings)
+    if args.command == "extract":
+        return cmd_extract(args, pack, settings)
+    if args.command == "kg":
+        return cmd_kg(pack, settings)
+    if args.command == "search":
+        return cmd_search(pack, settings)
     if args.command == "setup":
         return cmd_setup(args, settings)
     if args.command == "deploy":

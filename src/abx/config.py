@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     # not set, the warehouse is found by name, so no workspace id is committed.
     sql_warehouse_id: str | None = None
     warehouse_name: str = "abx-demo"
+    # AI Search (Vector Search) endpoint for policy retrieval.
+    search_endpoint: str = "abx-search"
     cost_window_days: int = 7
 
     # Deploy polling

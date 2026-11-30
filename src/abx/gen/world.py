@@ -207,6 +207,17 @@ class _Gen:
             }
             for p in people
         ]
+        roles = [
+            "Key Account Manager",
+            "Head of Sales",
+            "Commercial Director",
+            "Chief Financial Officer",
+        ]
+        self.tables["approval_matrix"] = [
+            {"role": role, "approval_rank": i + 1, "approval_limit_gbp": limits.get(role)}
+            for i, role in enumerate(roles)
+        ]
+        self.tables["business_date"] = [{"as_of": TODAY.isoformat()}]
         kam = {p["retailer"]: p["id"] for p in people if p["role"] == "Key Account Manager"}
         self.tables["retailers"] = [
             {

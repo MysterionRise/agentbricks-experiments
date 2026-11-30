@@ -159,3 +159,22 @@ def test_upload_tables_writes_csvs(settings):
     paths = sa.upload_tables(w, settings, {"brands": b"a\n"})
     assert paths == {"brands": f"{settings.volume_path}/tables/brands.csv"}
     w.files.upload.assert_called_once()
+
+
+def test_create_functions_renders_each_file(tmp_path):
+    (tmp_path / "f.sql").write_text(
+        "CREATE OR REPLACE FUNCTION {{catalog}}.{{schema}}.f() RETURNS INT RETURN 1"
+    )
+    w = MagicMock()
+    w.statement_execution.execute_statement.return_value = _ok()
+    assert sa.create_functions(w, "wh", NAMES, tmp_path) == ["f"]
+    sent = w.statement_execution.execute_statement.call_args.kwargs["statement"]
+    assert sent.startswith("CREATE OR REPLACE FUNCTION abx_demo.novaclean.f()")
+
+
+def test_repo_function_and_kg_sql_render():
+    for folder in ("kg", "functions"):
+        for path in (ROOT / "sql" / folder).glob("*.sql"):
+            from abx.sql import render_sql
+
+            assert "{{" not in render_sql(path.read_text(), {"catalog": "c", "schema": "s"})

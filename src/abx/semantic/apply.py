@@ -136,6 +136,19 @@ def build_derived(
     return built
 
 
+def create_functions(w: WorkspaceClient, wh: str, names: sc.Names, sql_dir: Path) -> list[str]:
+    """Run every ``CREATE OR REPLACE FUNCTION`` file in the folder; return the names."""
+    created = []
+    for path in sorted(sql_dir.glob("*.sql")):
+        stmt = render_sql(
+            path.read_text(encoding="utf-8"), {"catalog": names.catalog, "schema": names.schema}
+        )
+        run_statement(w, wh, stmt)
+        created.append(path.stem)
+        log.info("function %s", names.fqn(path.stem))
+    return created
+
+
 def apply_semantics(w: WorkspaceClient, wh: str, ont: Ontology, names: sc.Names) -> dict[str, int]:
     """Tags, foreign keys and metric views for every table that exists."""
     present = existing_tables(w, wh, names)

@@ -1,0 +1,68 @@
+# What ai_extract pulls out of each kind of PDF, and where it lands.
+#
+# `abx extract run` parses new PDFs into doc_parsed, extracts these fields into
+# doc_extractions, then rebuilds each target table. `abx extract score` compares
+# doc_extractions with ground_truth.json field by field and applies
+# [tool.abx.gate.extraction]. Field names match the target table's columns.
+#
+# type: string | number | integer | date (dates are asked for as ISO strings)
+# match: exact (default) | text (token overlap, for long clauses)
+
+documents:
+  trade_agreement:
+    folder: agreements
+    table: agreement_terms
+    key: agreement_id
+    instructions: >-
+      This is a joint trading agreement between a consumer goods supplier and a
+      retailer. Percentages are numbers without the percent sign (4% is 4).
+    fields:
+      agreement_id: {type: string, description: "Agreement reference, for example TA-XXXX-2026."}
+      retailer_name: {type: string, description: "The retailer party to the agreement."}
+      off_invoice_pct: {type: number, description: "Off-invoice discount in percent."}
+      growth_rebate_pct: {type: number, description: "Growth rebate in percent of gross purchases."}
+      growth_rebate_threshold_pct: {type: number, description: "Year-on-year growth needed to earn the rebate, in percent."}
+      promo_funding_cap_pct: {type: number, description: "Maximum promotional funding for one event, in percent of promoted gross sales."}
+      otif_target_pct: {type: number, description: "Target share of deliveries on time and in full, in percent."}
+      otif_fine_pct: {type: number, description: "Charge per failed delivery, in percent of its invoice value."}
+      otif_exemption: {type: string, match: text, description: "The full clause saying when no OTIF charge applies."}
+      dispute_window_days: {type: integer, description: "Days the supplier has to dispute a deduction."}
+      payment_terms_days: {type: integer, description: "Days the retailer has to pay an invoice."}
+      listing_fee_gbp: {type: number, description: "Listing fee per new SKU in GBP; 0 if no listing fees apply."}
+
+  deal_sheet:
+    folder: deal_sheets
+    table: deal_sheet_terms
+    key: promo_id
+    instructions: >-
+      This is a promotion deal sheet. Percentages are numbers without the percent
+      sign. Dates are ISO dates (YYYY-MM-DD).
+    fields:
+      promo_id: {type: string, description: "Promotion reference, for example PR-XXXX-BRAND-2026-01."}
+      retailer_name: {type: string, description: "Retailer running the promotion."}
+      brand_name: {type: string, description: "Brand promoted."}
+      mechanic: {type: string, description: "TPR for a temporary price reduction, MULTIBUY for a multibuy, FEATURE_DISPLAY for feature and display."}
+      depth_pct: {type: number, description: "Shelf price reduction in percent."}
+      start_date: {type: date, description: "First day of the promotion period."}
+      end_date: {type: date, description: "Last day of the promotion period."}
+      agreed_funding_pct: {type: number, description: "Agreed funding rate in percent of promoted gross sales."}
+
+  deduction_notice:
+    folder: notices
+    table: deduction_notices
+    key: deduction_id
+    instructions: >-
+      This is a retailer's deduction notice to a supplier. Percentages are numbers
+      without the percent sign. Amounts are numbers without the currency. Dates are
+      ISO dates (YYYY-MM-DD). Leave a field empty if the notice does not state it.
+    fields:
+      deduction_id: {type: string, description: "Deduction reference, for example DD-XXXX-00001."}
+      retailer_name: {type: string, description: "Retailer that made the deduction."}
+      reason: {type: string, description: "Reason stated on the notice."}
+      promo_reference: {type: string, description: "Promotion reference, if any."}
+      dc_name: {type: string, description: "Distribution centre named, if any."}
+      period_start: {type: date, description: "Start of the period the deduction covers."}
+      period_end: {type: date, description: "End of the period the deduction covers."}
+      claimed_rate_pct: {type: number, description: "Rate applied, in percent."}
+      claimed_amount_gbp: {type: number, description: "Amount deducted in GBP."}
+      notice_date: {type: date, description: "Remittance date on which the amount was deducted."}

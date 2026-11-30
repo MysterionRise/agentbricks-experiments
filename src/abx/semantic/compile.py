@@ -50,8 +50,9 @@ def schema_string(entity: Entity) -> str:
     return ", ".join(f"{name} {col.type}" for name, col in entity.columns.items())
 
 
-def create_table(entity: Entity, names: Names) -> str:
-    """``CREATE OR REPLACE TABLE`` with comments, NOT NULL keys and the primary key."""
+def create_table(entity: Entity, names: Names, *, replace: bool = True) -> str:
+    """``CREATE OR REPLACE TABLE`` (or ``IF NOT EXISTS`` for incremental state) with
+    comments, NOT NULL keys and the primary key."""
     lines = []
     for name, col in entity.columns.items():
         not_null = " NOT NULL" if name in entity.primary_key else ""
@@ -59,10 +60,8 @@ def create_table(entity: Entity, names: Names) -> str:
     pk = ", ".join(entity.primary_key)
     lines.append(f"  CONSTRAINT pk_{entity.table} PRIMARY KEY ({pk}) RELY")
     body = ",\n".join(lines)
-    return (
-        f"CREATE OR REPLACE TABLE {names.fqn(entity.table)} (\n{body}\n)\n"
-        f"COMMENT {sql_str(entity.description)}"
-    )
+    verb = "CREATE OR REPLACE TABLE" if replace else "CREATE TABLE IF NOT EXISTS"
+    return f"{verb} {names.fqn(entity.table)} (\n{body}\n)\nCOMMENT {sql_str(entity.description)}"
 
 
 def insert_from_csv(entity: Entity, names: Names, csv_path: str) -> str:

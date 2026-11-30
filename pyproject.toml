@@ -69,6 +69,12 @@ min_benchmark_accuracy = 0.80        # GOOD over all held-out benchmarks
 max_needs_review = 2                 # answers Genie could not score automatically
 min_questions = 15                   # guard against a truncated benchmark set
 
+# PDFs -> ai_parse_document -> ai_extract, scored against the generator's truth.
+# Initial values before the first baseline run (2026-11-30).
+[tool.abx.gate.extraction]
+min_field_accuracy = 0.95            # correct fields over all expected fields
+min_doc_coverage = 1.0               # every generated PDF must yield an extraction
+
 # -- Commitizen ---------------------------------------------------------------
 
 [tool.commitizen]

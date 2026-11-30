@@ -97,6 +97,29 @@ entities:
     foreign_keys:
       - {columns: [retailer_id], references: retailer}
 
+  approval_role:
+    table: approval_matrix
+    kind: base
+    domain: reference
+    class: internal
+    description: Approval limits by role for disputes, write-offs and trade investment (policy manual 06). Who holds a role is in the restricted people table.
+    synonyms: [approval matrix, authority limits, delegation of authority]
+    primary_key: [role]
+    columns:
+      role: {type: STRING, description: "Role."}
+      approval_rank: {type: INT, description: "1 for the lowest authority, rising."}
+      approval_limit_gbp: {type: DOUBLE, description: "Largest amount the role may approve, in GBP; NULL means no upper limit."}
+
+  business_date:
+    table: business_date
+    kind: base
+    domain: reference
+    class: internal
+    description: The business date the demo data is stated as of; dispute windows are measured against it.
+    primary_key: [as_of]
+    columns:
+      as_of: {type: DATE, description: "Business date."}
+
   category:
     table: categories
     kind: base
@@ -421,7 +444,83 @@ entities:
       - {columns: [retailer_id], references: retailer}
       - {columns: [category_id], references: category}
 
+  kg_node:
+    table: kg_nodes
+    kind: derived
+    domain: commercial
+    class: confidential
+    description: "Knowledge graph nodes: every retailer, DC, closure, brand, category, promotion, deduction, delivery, agreement, document and policy section, with a readable label."
+    synonyms: [graph nodes, entities]
+    primary_key: [node_id]
+    columns:
+      node_id: {type: STRING, description: "Typed id, for example deduction:DD-MAXI-00111."}
+      node_type: {type: STRING, description: "Entity type."}
+      label: {type: STRING, description: "Readable label."}
+      source_table: {type: STRING, description: "Table the node comes from."}
+
+  kg_edge:
+    table: kg_edges
+    kind: derived
+    domain: commercial
+    class: confidential
+    description: "Knowledge graph edges: declared relationships (foreign keys, documents) and inferred ones (overlapping claims, deliveries during a DC closure, the policy that governs a deduction)."
+    synonyms: [graph edges, relationships]
+    primary_key: [src_id, rel, dst_id]
+    columns:
+      src_id: {type: STRING, description: "Source node."}
+      rel: {type: STRING, description: "Relationship, for example CLAIMS_FOR, DURING_CLOSURE, OVERLAPS_CLAIM."}
+      dst_id: {type: STRING, description: "Target node."}
+      inferred: {type: BOOLEAN, description: "True when derived by a rule rather than stored as a reference."}
+      source_table: {type: STRING, description: "Table or rule the edge comes from."}
+    foreign_keys:
+      - {columns: [src_id], references: kg_node}
+      - {columns: [dst_id], references: kg_node}
+
+  deduction_assessment:
+    table: deduction_assessments
+    kind: derived
+    domain: finance
+    class: confidential
+    description: "Every deduction with its evidence (notice, deal sheet, agreement, DC closure, duplicate claims), a rule-based verdict, the recoverable amount, the dispute deadline and the role that must approve a dispute."
+    synonyms: [deduction review, deduction validation, recoverable deductions]
+    primary_key: [deduction_id]
+    columns:
+      deduction_id: {type: STRING, description: "Deduction."}
+      retailer_name: {type: STRING, description: "Retailer."}
+      reason_code: {type: STRING, description: "Reason code."}
+      deduction_date: {type: DATE, description: "Remittance date."}
+      amount_gbp: {type: DOUBLE, description: "Amount deducted, in GBP."}
+      promo_id: {type: STRING, description: "Promotion claimed for, if any."}
+      claimed_rate_pct: {type: DOUBLE, description: "Rate on the retailer's notice."}
+      agreed_rate_pct: {type: DOUBLE, description: "Rate on the signed deal sheet."}
+      funding_cap_pct: {type: DOUBLE, description: "Promotional funding cap in the trade agreement."}
+      duplicate_of: {type: STRING, description: "Earlier deduction that already claimed the same promotion period, if any."}
+      dc_name: {type: STRING, description: "Distribution centre of the fined delivery, if any."}
+      closure_reason: {type: STRING, description: "Notified closure of that DC covering the delivery week, if any."}
+      verdict: {type: STRING, description: "INVALID_OVERCLAIM, INVALID_DUPLICATE, INVALID_EXEMPT_OTIF, VALID or NEEDS_REVIEW.", synonyms: [assessment, validity]}
+      recoverable_gbp: {type: DOUBLE, description: "Amount NovaClean can claim back if disputed, in GBP."}
+      dispute_deadline: {type: DATE, description: "Last day to dispute, from the trade agreement's window."}
+      days_left: {type: INT, description: "Days from the business date to the deadline; negative when expired."}
+      disputable: {type: BOOLEAN, description: "Invalid and still within the dispute window."}
+      approver_role: {type: STRING, description: "Lowest role whose approval limit covers the recoverable amount."}
+      evidence: {type: STRING, description: "Plain-language evidence with the documents it comes from."}
+
   # -------------------------------------------------------------- extracted
+  policy_chunk:
+    table: policy_chunks
+    kind: extracted
+    domain: commercial
+    class: internal
+    description: Passages of the NovaClean Commercial Policy Manual, one per section, indexed by AI Search for policy_search.
+    synonyms: [policy passages, policy manual]
+    primary_key: [chunk_id]
+    columns:
+      chunk_id: {type: STRING, description: "Document id and passage number."}
+      doc_id: {type: STRING, description: "Policy document, for example 04-deduction-management-sop."}
+      title: {type: STRING, description: "Document title."}
+      section: {type: STRING, description: "Section heading."}
+      text: {type: STRING, description: "Passage text, prefixed with its title and section."}
+
   doc_parsed:
     table: doc_parsed
     kind: extracted

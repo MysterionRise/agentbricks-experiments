@@ -87,7 +87,7 @@ questions:
       ORDER BY amount DESC
 
   - id: b10-dc-closure
-    question: Which retailer distribution centre closed in summer 2026, for how long and why?
+    question: Which retailer distribution centre closed in summer 2026? Give the DC name, the retailer name, the start and end dates and the reason.
     sql: |
       SELECT d.dc_name, r.retailer_name, c.start_date, c.end_date, c.reason
       FROM {{dc_closures}} c
@@ -139,7 +139,7 @@ questions:
       LIMIT 1
 
   - id: b16-recoverable-maximart
-    question: Which MaxiMart deductions can we still dispute, and how much would we recover in total?
+    question: How many MaxiMart deductions can we still dispute, and how much would we recover from them in total?
     sql: |
       SELECT COUNT(*) AS deductions, SUM(recoverable_gbp) AS recoverable_gbp
       FROM {{deduction_assessments}}

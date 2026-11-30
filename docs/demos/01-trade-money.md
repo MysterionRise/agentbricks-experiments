@@ -23,9 +23,11 @@ Open three tabs:
 
 Ask: *"Which retailer and category is furthest below plan this year?"*
 
+![Act 1 in the Genie Agent](media/novaclean_act1_genie_below_plan.gif)
+
 What to expect:
 
-- MaxiMart, Laundry Detergents, 2026-Q3.
+- MaxiMart, Laundry Detergents. In Agent mode Genie may answer year to date: about GBP 808k below plan (GBP 8.71M actual against GBP 9.52M planned), more than twice the next-worst cell. Then ask for 2026-Q3.
 - Net revenue realisation is **8.72 points below plan**, and net revenue is **about GBP 363k under plan**.
 - The answer comes from the `plan_metrics` metric view. The same definition serves dashboards and the copilot.
 

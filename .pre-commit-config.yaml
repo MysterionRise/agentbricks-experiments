@@ -12,7 +12,7 @@ repos:
       - id: check-json
       - id: check-merge-conflict
       - id: check-added-large-files
-        exclude: ^agents/[^/]+/uv\.lock$   # app lockfile for reproducible deploys
+        exclude: ^(agents/[^/]+/uv\.lock|docs/demos/media/.*\.gif)$   # app lockfile; demo recordings
         args: ["--maxkb=500"]
       - id: debug-statements
       - id: check-case-conflict

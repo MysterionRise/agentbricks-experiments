@@ -17,10 +17,11 @@ description: >-
 parent_path: /Shared/abx
 
 metric_views: [gtn_metrics, plan_metrics, promo_metrics, deduction_metrics, otif_metrics]
-tables: [promotions, deductions, deliveries, dc_closures, retailer_dcs, retailers, products]
+tables: [deduction_assessments, promotions, deductions, deliveries, dc_closures, retailer_dcs, retailers, products]
 
 # Categorical columns users name directly; Genie matches their values.
 entity_matching:
+  deduction_assessments: [verdict, retailer_name, reason_code]
   promotions: [promo_name, mechanic]
   deductions: [reason_code]
   retailer_dcs: [dc_name]
@@ -37,7 +38,7 @@ text_instruction: |
   NovaClean Home Care is a fictional home and fabric care manufacturer. All money is in GBP. The fiscal year is the calendar year and quarters are written like 2026-Q3. Data runs from January 2025 to the week of 23 November 2026, so the latest complete quarter is 2026-Q3 and 2026-Q4 is partial.
   Answer KPI questions from the metric views with MEASURE(): gross-to-net, trade spend and net revenue realisation from gtn_metrics; performance against plan from plan_metrics (Realisation Gap Points is positive when below plan); promotion effectiveness from promo_metrics; deductions from deduction_metrics; service levels from otif_metrics. Use the raw tables only for row-level detail such as a single promotion, deduction, delivery or DC closure.
   Promo ROI below 1.0 means the promotion lost money after the post-promotion dip. Unresolved deductions are promo deductions above what NovaClean accrued for that promotion, such as over-claims and duplicate claims.
-  You cannot decide whether a deduction is valid: that needs the deal sheet, the trade agreement and the deduction notice. Say so and list the deductions with their references instead. Policy questions (approval limits, dispute windows, promotion rules) are answered from the NovaClean Commercial Policy Manual, not from this data.
+  Whether a deduction is valid comes from deduction_assessments, which checks each deduction against its retailer notice, the signed deal sheet and the trade agreement extracted from the PDFs. Use recoverable_deductions(retailer) for what can still be disputed and deduction_evidence(deduction_id) for the evidence behind one deduction; always quote its evidence text and the approver role. Days left count from the business date (30 November 2026). Wider policy questions (promotion rules, data handling) are answered from the NovaClean Commercial Policy Manual, not from this data.
 
 sample_questions:
   - Which retailer and category is furthest below plan this year?
@@ -115,5 +116,5 @@ example_sqls:
       WHERE d.retailer_id = 'MAXI' AND d.amount_gbp > 50000 AND YEAR(d.deduction_date) = 2026
       ORDER BY d.amount_gbp DESC
 
-# SQL functions (UC) the agent may call; added by the knowledge-graph step.
-sql_functions: []
+# Trusted UC functions (sql/functions), built by `abx kg build`.
+sql_functions: [recoverable_deductions, deduction_evidence, kg_neighbors]

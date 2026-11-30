@@ -89,7 +89,8 @@ update_changelog_on_bump = false
 target-version = "py312"
 line-length = 100
 src = ["src"]
-extend-exclude = ["notebooks"]
+# agents/ are Agent Bricks CLI projects with their own deps and tests (uv run pytest).
+extend-exclude = ["notebooks", "agents"]
 
 [tool.ruff.lint]
 select = [

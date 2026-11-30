@@ -108,6 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
     kg_sub = p_kg.add_subparsers(dest="kg_command", required=True)
     kg_sub.add_parser("build", help="build sql/kg tables (after extraction) and sql/functions")
 
+    p_copilot = sub.add_parser("copilot", help="the Agent Bricks copilot in agents/")
+    cop_sub = p_copilot.add_subparsers(dest="copilot_command", required=True)
+    p_crender = cop_sub.add_parser("render", help="write agent.toml from agent.template.toml")
+    p_crender.add_argument("--agent-dir", type=Path, default=REPO_ROOT / "agents" / "nc-copilot")
+
     p_genie = sub.add_parser("genie", help="the pack's Genie Agent, defined as code")
     genie_sub = p_genie.add_subparsers(dest="genie_command", required=True)
     p_render = genie_sub.add_parser("render", help="print or write the compiled serialized_space")
@@ -256,6 +261,28 @@ def cmd_data(args: argparse.Namespace, pack: Pack, settings: Settings | None) ->
     from abx.extract.run import upload_docs
 
     upload_docs(w, settings, world.docs)
+    return 0
+
+
+def cmd_copilot(args: argparse.Namespace, settings: Settings) -> int:
+    """Render the copilot's agent.toml for this workspace."""
+    from databricks.sdk import WorkspaceClient
+
+    from abx.copilot.config import render_agent_toml
+    from abx.genie.deploy import find_space
+
+    w = WorkspaceClient()
+
+    def resolve(title: str) -> str | None:
+        found = find_space(w, title)
+        return found.space_id if found else None
+
+    template = (args.agent_dir / "agent.template.toml").read_text(encoding="utf-8")
+    rendered = render_agent_toml(
+        template, {"catalog": settings.catalog, "schema": settings.schema_name}, resolve
+    )
+    (args.agent_dir / "agent.toml").write_text(rendered, encoding="utf-8")
+    log.info("agent.toml written to %s", args.agent_dir)
     return 0
 
 
@@ -570,6 +597,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_kg(pack, settings)
     if args.command == "search":
         return cmd_search(pack, settings)
+    if args.command == "copilot":
+        return cmd_copilot(args, settings)
     if args.command == "setup":
         return cmd_setup(args, settings)
     if args.command == "deploy":

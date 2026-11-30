@@ -70,7 +70,9 @@ def insert_from_csv(entity: Entity, names: Names, csv_path: str) -> str:
         f"INSERT INTO {names.fqn(entity.table)} BY NAME\n"  # nosec B608 - names from the ontology
         f"SELECT * FROM read_files(\n"
         f"  {sql_str(csv_path)},\n"
+        # multiLine + escape='"' read Python's csv quoting (newlines, doubled quotes).
         f"  format => 'csv', header => true, mode => 'FAILFAST',\n"
+        f"  multiLine => true, escape => '\"',\n"
         f"  schema => {sql_str(schema_string(entity))}\n"
         f")"
     )

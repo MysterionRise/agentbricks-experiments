@@ -137,3 +137,24 @@ questions:
       GROUP BY ALL
       ORDER BY fill_rate ASC
       LIMIT 1
+
+  - id: b16-recoverable-maximart
+    question: Which MaxiMart deductions can we still dispute, and how much would we recover in total?
+    sql: |
+      SELECT COUNT(*) AS deductions, SUM(recoverable_gbp) AS recoverable_gbp
+      FROM {{deduction_assessments}}
+      WHERE retailer_name = 'MaxiMart' AND disputable
+
+  - id: b17-expired-invalid
+    question: How much invalid deduction value is already past its dispute deadline?
+    sql: |
+      SELECT SUM(recoverable_gbp) AS lost_gbp
+      FROM {{deduction_assessments}}
+      WHERE verdict LIKE 'INVALID%' AND NOT disputable
+
+  - id: b18-commercial-director
+    question: Which disputable deduction needs the Commercial Director to approve it?
+    sql: |
+      SELECT deduction_id, retailer_name, recoverable_gbp
+      FROM {{deduction_assessments}}
+      WHERE disputable AND approver_role = 'Commercial Director'

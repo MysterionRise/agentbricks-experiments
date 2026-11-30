@@ -80,5 +80,5 @@ def test_cost_in_a_job_reads_the_eval_summary_from_the_volume(monkeypatch, tmp_p
     monkeypatch.setattr(report_mod, "read_volume_summary", fake_volume_summary)
     monkeypatch.setattr(report_mod, "write_volume", lambda *a, **k: None)
     assert cli.main(["cost", "--out", str(tmp_path / "empty")]) == 0
-    assert calls == ["/Volumes/main/ab_demo/ka_data/reports"]
+    assert calls == ["/Volumes/abx_demo/halcyon/ka_data/reports"]
     assert "MLflow run `from-volume`" in (tmp_path / "empty" / "latest.md").read_text()

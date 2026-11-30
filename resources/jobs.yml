@@ -1,4 +1,6 @@
-# Four jobs, one per abx subcommand. Each is a serverless Python wheel task.
+# The Halcyon baseline: four jobs, one per abx subcommand, each a serverless
+# Python wheel task running `abx --pack halcyon ...`. The wheel task cannot see the
+# repository, so every job passes the synced packs folder explicitly.
 #
 # The wheel is built by the bundle artifact in databricks.yml and installed into
 # the task environment together with databricks-agents, which the MLflow judges
@@ -15,13 +17,17 @@ resources:
             package_name: abx
             entry_point: abx
             parameters:
+              - "--packs-dir"
+              - "${workspace.file_path}/packs"
+              - "--pack"
+              - "halcyon"
               - "--set"
               - "ABX_CATALOG=${var.catalog}"
               - "--set"
               - "ABX_SCHEMA=${var.schema}"
               - "setup"
               - "--corpus"
-              - "${workspace.file_path}/data/corpus"
+              - "${workspace.file_path}/packs/halcyon/corpus"
       environments:
         - environment_key: abx
           spec:
@@ -41,6 +47,10 @@ resources:
             package_name: abx
             entry_point: abx
             parameters:
+              - "--packs-dir"
+              - "${workspace.file_path}/packs"
+              - "--pack"
+              - "halcyon"
               - "--set"
               - "ABX_CATALOG=${var.catalog}"
               - "--set"
@@ -70,6 +80,10 @@ resources:
             package_name: abx
             entry_point: abx
             parameters:
+              - "--packs-dir"
+              - "${workspace.file_path}/packs"
+              - "--pack"
+              - "halcyon"
               - "--set"
               - "ABX_CATALOG=${var.catalog}"
               - "--set"
@@ -78,7 +92,7 @@ resources:
               - "ABX_EXPERIMENT_PATH=${var.experiment_path}"
               - "eval"
               - "--seed"
-              - "${workspace.file_path}/evals/seed.jsonl"
+              - "${workspace.file_path}/packs/halcyon/evals/seed.jsonl"
               - "--pyproject"
               - "${workspace.file_path}/pyproject.toml"
               - "--out"
@@ -102,6 +116,10 @@ resources:
             package_name: abx
             entry_point: abx
             parameters:
+              - "--packs-dir"
+              - "${workspace.file_path}/packs"
+              - "--pack"
+              - "halcyon"
               - "--set"
               - "ABX_CATALOG=${var.catalog}"
               - "--set"

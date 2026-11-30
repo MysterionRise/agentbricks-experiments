@@ -10,10 +10,10 @@ on:
     inputs:
       catalog:
         description: Unity Catalog catalog
-        default: main
+        default: abx_demo
       schema:
         description: Schema
-        default: ab_demo
+        default: halcyon
       run_cost:
         description: Also refresh the cost section (needs a SQL warehouse id secret)
         type: boolean
@@ -35,8 +35,8 @@ jobs:
     env:
       DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
       DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-      ABX_CATALOG: ${{ inputs.catalog || 'main' }}
-      ABX_SCHEMA: ${{ inputs.schema || 'ab_demo' }}
+      ABX_CATALOG: ${{ inputs.catalog || 'abx_demo' }}
+      ABX_SCHEMA: ${{ inputs.schema || 'halcyon' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -45,7 +45,7 @@ jobs:
       - name: Install build tooling and the package
         run: pip install build -e .
       - name: Offline validation of seed, corpus and thresholds
-        run: abx validate
+        run: abx --pack halcyon validate
       - uses: databricks/setup-cli@main
 
       - name: Validate and deploy bundle
@@ -68,8 +68,9 @@ jobs:
         if: always() && steps.eval.outcome != 'skipped'
         run: |
           mkdir -p reports
-          databricks fs cp "dbfs:/Volumes/$ABX_CATALOG/$ABX_SCHEMA/ka_data/reports/latest.md" reports/latest.md --overwrite
-          databricks fs cp "dbfs:/Volumes/$ABX_CATALOG/$ABX_SCHEMA/ka_data/reports/eval_summary.json" reports/eval_summary.json --overwrite
+          REPORTS="$(abx --pack halcyon paths reports)"
+          databricks fs cp "dbfs:$REPORTS/latest.md" reports/latest.md --overwrite
+          databricks fs cp "dbfs:$REPORTS/eval_summary.json" reports/eval_summary.json --overwrite
 
       - name: Upload report artifact
         if: always()

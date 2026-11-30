@@ -11,7 +11,7 @@ time, with a threshold that is reviewed in a pull request.
 
 ## Decision
 
-1. **A held-out seed in the repo.** `evals/seed.jsonl` is hand-written, versioned,
+1. **A held-out seed in the repo.** `packs/halcyon/evals/seed.jsonl` is hand-written, versioned,
    and validated by a unit test. It is never pushed to the assistant as examples.
    Training on the test set would make the number meaningless.
 2. **A fictional corpus.** The handbook describes a company that does not exist.

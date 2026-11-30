@@ -16,8 +16,8 @@
 # COMMAND ----------
 
 dbutils.widgets.dropdown("command", "validate", ["validate", "setup", "deploy", "eval", "cost"])
-dbutils.widgets.text("catalog", "main")
-dbutils.widgets.text("schema", "ab_demo")
+dbutils.widgets.text("catalog", "abx_demo")
+dbutils.widgets.text("schema", "halcyon")
 dbutils.widgets.text("sql_warehouse_id", "")
 
 command = dbutils.widgets.get("command")
@@ -32,14 +32,16 @@ import os
 from abx.cli import main
 
 repo_root = os.path.abspath("..")
-argv = ["--set", f"ABX_CATALOG={catalog}", "--set", f"ABX_SCHEMA={schema}"]
+argv = ["--packs-dir", f"{repo_root}/packs", "--pack", "halcyon"]
+argv += ["--set", f"ABX_CATALOG={catalog}", "--set", f"ABX_SCHEMA={schema}"]
 if warehouse:
     argv += ["--set", f"ABX_SQL_WAREHOUSE_ID={warehouse}"]
 argv.append(command)
 if command in ("validate", "setup"):
-    argv += ["--corpus", f"{repo_root}/data/corpus"]
+    argv += ["--corpus", f"{repo_root}/packs/halcyon/corpus"]
 if command in ("validate", "eval"):
-    argv += ["--seed", f"{repo_root}/evals/seed.jsonl", "--pyproject", f"{repo_root}/pyproject.toml"]
+    argv += ["--seed", f"{repo_root}/packs/halcyon/evals/seed.jsonl"]
+    argv += ["--pyproject", f"{repo_root}/pyproject.toml"]
 if command in ("eval", "cost"):
     argv += ["--out", "/tmp/abx-reports"]
 

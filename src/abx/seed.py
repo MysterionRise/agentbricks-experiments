@@ -1,6 +1,6 @@
 """The hand-written evaluation seed and its conversion into MLflow dataset records.
 
-``evals/seed.jsonl`` is the single source of truth for what "good" means. It is
+A pack's ``evals/seed.jsonl`` is the single source of truth for what "good" means. It is
 validated on load so a malformed row fails in CI, not in the workspace. The seed
 is never fed to the assistant as examples: it is a held-out test set.
 """

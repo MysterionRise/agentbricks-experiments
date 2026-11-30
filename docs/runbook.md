@@ -7,11 +7,11 @@ authenticated and `pip install -e .` has been run.
 
 | Object | Name (defaults) | Owner |
 |---|---|---|
-| Schema | `main.ab_demo` | platform engineer running the bundle |
-| Volume | `main.ab_demo.ka_data` (`knowledge/`, `reports/`) | same |
+| Schema | `abx_demo.halcyon` | platform engineer running the bundle |
+| Volume | `abx_demo.halcyon.ka_data` (`knowledge/`, `reports/`) | same |
 | Knowledge Assistant | display name `halcyon-handbook-ka` | same |
 | Serving endpoint | read from the assistant; `abx deploy` logs it | Databricks managed |
-| Eval dataset | `main.ab_demo.handbook_eval_<seed hash>`, one per seed version | same |
+| Eval dataset | `abx_demo.halcyon.handbook_eval_<seed hash>`, one per seed version | same |
 | MLflow experiment | `/Shared/abx/handbook-ka` | same |
 
 Override any of these with `ABX_*` variables or `abx --set ABX_KEY=VALUE`.
@@ -34,8 +34,8 @@ source by volume path. Running it after a corpus change re-syncs the source.
 
 ## Update the corpus
 
-1. Edit or add markdown under `data/corpus/`.
-2. If the change makes a seed answer wrong, update `evals/seed.jsonl` in the same
+1. Edit or add markdown under `packs/halcyon/corpus/` (frozen: only to reproduce a past run).
+2. If the change makes a seed answer wrong, update `packs/halcyon/evals/seed.jsonl` in the same
    pull request. `pytest` checks every `source_docs` entry exists.
 3. `abx setup` to upload, `abx deploy` to re-sync, `abx eval` to prove it.
 
@@ -68,7 +68,7 @@ lost).
 The assistant has no versions. Rollback means restoring the previous corpus:
 
 ```bash
-git checkout <previous-sha> -- data/corpus
+git checkout <previous-sha> -- packs/halcyon/corpus
 abx setup && abx deploy && abx eval
 ```
 

@@ -2,11 +2,11 @@ from abx.config import Settings
 
 
 def test_defaults_compose_paths(settings: Settings):
-    assert settings.schema_fqn == "main.ab_demo"
-    assert settings.volume_path == "/Volumes/main/ab_demo/ka_data"
-    assert settings.knowledge_path == "/Volumes/main/ab_demo/ka_data/knowledge"
-    assert settings.reports_path == "/Volumes/main/ab_demo/ka_data/reports"
-    assert settings.eval_dataset_fqn == "main.ab_demo.handbook_eval"
+    assert settings.schema_fqn == "abx_demo.halcyon"
+    assert settings.volume_path == "/Volumes/abx_demo/halcyon/ka_data"
+    assert settings.knowledge_path == "/Volumes/abx_demo/halcyon/ka_data/knowledge"
+    assert settings.reports_path == "/Volumes/abx_demo/halcyon/ka_data/reports"
+    assert settings.eval_dataset_fqn == "abx_demo.halcyon.handbook_eval"
     assert settings.request_shape == "responses"
 
 

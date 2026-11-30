@@ -14,7 +14,7 @@ front of people is in this repository.
 | Question a CTO gets asked | Where the answer lives |
 |---|---|
 | Can we rebuild it in a new workspace? | `databricks.yml`, `resources/jobs.yml`, `abx setup` / `abx deploy` |
-| How do we know it is good enough? | `evals/seed.jsonl`, `[tool.abx.gate]` in `pyproject.toml`, `abx eval` |
+| How do we know it is good enough? | `packs/halcyon/evals/seed.jsonl`, `[tool.abx.gate]` in `pyproject.toml`, `abx eval` |
 | What does it cost per thousand questions? | `abx cost` over system tables, `reports/latest.md` |
 | Why Agent Bricks and not our own stack? | `docs/adr/0001-why-agent-bricks.md` |
 | What are we locked into? | `docs/adr/0004-portability.md` |
@@ -24,9 +24,9 @@ front of people is in this repository.
 
 ```mermaid
 flowchart LR
-    corpus[data/corpus/*.md] -->|abx setup| vol[(UC volume<br/>knowledge/)]
+    corpus[packs/halcyon/corpus/*.md] -->|abx setup| vol[(UC volume<br/>knowledge/)]
     vol -->|abx deploy| ka[Knowledge Assistant<br/>serving endpoint]
-    seed[evals/seed.jsonl] -->|abx eval| ds[(UC eval dataset)]
+    seed[packs/halcyon/evals/seed.jsonl] -->|abx eval| ds[(UC eval dataset)]
     ds --> judge[mlflow.genai.evaluate<br/>5 judges]
     ka --> judge
     judge --> gate{gate<br/>pyproject thresholds}
@@ -55,7 +55,7 @@ databricks bundle run eval_job -t dev       # exits 1 if the gate fails
 
 Or without the bundle, from a laptop with `DATABRICKS_HOST` and
 `DATABRICKS_TOKEN` set: `abx setup && abx deploy && abx eval && abx cost`.
-Set `ABX_CATALOG` and `ABX_SCHEMA` if you cannot write to `main.ab_demo`.
+Set `ABX_CATALOG` and `ABX_SCHEMA` if you cannot write to `abx_demo.halcyon`.
 
 The eval job needs `databricks-agents` for the managed judges; the bundle
 installs it. `abx cost` needs `ABX_SQL_WAREHOUSE_ID`.
@@ -102,8 +102,8 @@ Until the first real run it says so instead of showing numbers.
 
 ```
 src/abx/            config, corpus, ka (deploy), seed, gate, evaluate, cost, report, cli
-data/corpus/        13 handbook documents (fictional Halcyon Freight)
-evals/seed.jsonl    39 questions with expected facts or refusal guidelines
+packs/halcyon/      frozen baseline: pack.toml, corpus/ (13 handbook docs, fictional
+                    Halcyon Freight), evals/seed.jsonl (39 questions)
 databricks.yml      Asset Bundle; resources/jobs.yml holds the four jobs
 docs/adr/           decisions: why Agent Bricks, the gate, cost & governance, portability
 docs/cto-brief.md   one page for a non-engineer

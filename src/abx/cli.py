@@ -1,4 +1,4 @@
-"""``abx`` command line: setup, deploy, eval, cost.
+"""``abx`` command line: setup, deploy, eval, cost, and the pack tooling.
 
 Each subcommand is one job task in the Asset Bundle and one step in the README.
 Exit codes: 0 success, 1 the eval gate failed, 2 any other error (bad input,
@@ -15,21 +15,31 @@ import os
 import sys
 from pathlib import Path
 
-from abx.config import Settings
+from abx.config import Settings, load_settings
+from abx.packs import DEFAULT_PACK, REPO_ROOT, Pack, PackError, load_pack
 
 log = logging.getLogger("abx")
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CORPUS = REPO_ROOT / "data" / "corpus"
-DEFAULT_SEED = REPO_ROOT / "evals" / "seed.jsonl"
 DEFAULT_PYPROJECT = REPO_ROOT / "pyproject.toml"
 DEFAULT_OUT = REPO_ROOT / "reports"
+PATH_KINDS = ("schema", "volume", "knowledge", "reports")
 
 
 def build_parser() -> argparse.ArgumentParser:
     """Argument parser; kept separate so tests can exercise it."""
     parser = argparse.ArgumentParser(prog="abx", description=__doc__)
     parser.add_argument("-v", "--verbose", action="store_true")
+    parser.add_argument(
+        "--pack",
+        default=os.environ.get("ABX_PACK", DEFAULT_PACK),
+        help="content pack under packs/ (default: $ABX_PACK or %(default)s)",
+    )
+    parser.add_argument(
+        "--packs-dir",
+        type=Path,
+        default=None,
+        help="folder holding the packs; wheel tasks pass ${workspace.file_path}/packs",
+    )
     parser.add_argument(
         "--set",
         action="append",
@@ -40,12 +50,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_setup = sub.add_parser("setup", help="create schema and volume, upload the corpus")
-    p_setup.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
+    p_setup.add_argument("--corpus", type=Path, default=None, help="default: the pack's corpus")
 
     sub.add_parser("deploy", help="create or reuse the Knowledge Assistant and wait for ACTIVE")
 
     p_eval = sub.add_parser("eval", help="run the MLflow evaluation and apply the gate")
-    p_eval.add_argument("--seed", type=Path, default=DEFAULT_SEED)
+    p_eval.add_argument("--seed", type=Path, default=None, help="default: the pack's seed")
     p_eval.add_argument("--pyproject", type=Path, default=DEFAULT_PYPROJECT)
     p_eval.add_argument("--out", type=Path, default=DEFAULT_OUT)
     p_eval.add_argument("--no-volume", action="store_true", help="skip mirroring to the volume")
@@ -56,25 +66,52 @@ def build_parser() -> argparse.ArgumentParser:
     p_cost.add_argument("--no-volume", action="store_true")
 
     p_validate = sub.add_parser("validate", help="validate the seed and corpus offline")
-    p_validate.add_argument("--seed", type=Path, default=DEFAULT_SEED)
-    p_validate.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS)
+    p_validate.add_argument("--seed", type=Path, default=None)
+    p_validate.add_argument("--corpus", type=Path, default=None)
     p_validate.add_argument("--pyproject", type=Path, default=DEFAULT_PYPROJECT)
+
+    p_paths = sub.add_parser("paths", help="print a resolved Unity Catalog path for this pack")
+    p_paths.add_argument("kind", choices=PATH_KINDS)
 
     return parser
 
 
-def cmd_validate(args: argparse.Namespace) -> int:
-    """Offline checks: seed schema, corpus present, thresholds parse."""
+def cmd_paths(args: argparse.Namespace, settings: Settings) -> int:
+    """Print one resolved path, so scripts and workflows never hard-code names."""
+    value = {
+        "schema": settings.schema_fqn,
+        "volume": settings.volume_path,
+        "knowledge": settings.knowledge_path,
+        "reports": settings.reports_path,
+    }[args.kind]
+    print(value)  # noqa: T201 - this command's output is the value itself
+    return 0
+
+
+def cmd_validate(args: argparse.Namespace, pack: Pack) -> int:
+    """Offline checks: seed schema, corpus present, thresholds parse, frozen seed intact."""
     from abx.corpus import load_corpus
     from abx.gate import GateThresholds
     from abx.seed import load_seed
 
-    records = load_seed(args.seed)
-    docs = load_corpus(args.corpus)
+    seed_path = args.seed or pack.seed_path
+    records = load_seed(seed_path)
+    docs = load_corpus(args.corpus or pack.corpus_dir)
     thresholds = GateThresholds.from_pyproject(args.pyproject)
-    kinds = {
-        k: sum(1 for r in records if r.kind == k) for k in ("direct", "multi_doc", "out_of_scope")
-    }
+    if pack.frozen and args.seed is None and pack.seed_file_sha8() != pack.seed_sha8:
+        log.error(
+            "pack %s is frozen but its seed changed (sha8 %s, expected %s)",
+            pack.name,
+            pack.seed_file_sha8(),
+            pack.seed_sha8,
+        )
+        return 2
+    unknown_kinds = sorted({r.kind for r in records} - set(pack.kinds)) if pack.kinds else []
+    if unknown_kinds:
+        log.error("seed uses kinds the pack does not declare: %s", unknown_kinds)
+        return 2
+    kinds = {k: sum(1 for r in records if r.kind == k) for k in sorted({r.kind for r in records})}
+    log.info("pack %s: %s", pack.name, pack.title)
     log.info("seed ok: %d rows %s", len(records), kinds)
     log.info("corpus ok: %d documents", len(docs))
     log.info("gate ok: %s", thresholds.model_dump())
@@ -193,15 +230,30 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    try:
+        pack = load_pack(args.pack, args.packs_dir)
+    except PackError as exc:
+        log.error("%s", exc)
+        return 2
+    if args.command == "setup" and args.corpus is None:
+        args.corpus = pack.corpus_dir
+    if args.command == "eval" and args.seed is None:
+        args.seed = pack.seed_path
     if args.command == "validate":
-        return cmd_validate(args)
+        return cmd_validate(args, pack)
     for item in args.set:
         key, sep, value = item.partition("=")
         if not sep or not key.startswith("ABX_"):
             log.error("--set expects ABX_KEY=VALUE, got %r", item)
             return 2
         os.environ[key] = value
-    settings = Settings()
+    try:
+        settings = load_settings(pack)
+    except PackError as exc:
+        log.error("%s", exc)
+        return 2
+    if args.command == "paths":
+        return cmd_paths(args, settings)
     if args.command == "setup":
         return cmd_setup(args, settings)
     if args.command == "deploy":

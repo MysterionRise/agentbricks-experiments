@@ -126,7 +126,7 @@ SOURCE = f"{NAME}/knowledge-sources/1"
 def _source(
     state=KnowledgeSourceState.UPDATED,
     cutoff_ms=None,
-    path="/Volumes/main/ab_demo/ka_data/knowledge",
+    path="/Volumes/abx_demo/halcyon/ka_data/knowledge",
 ):
     cutoff = None
     if cutoff_ms is not None:

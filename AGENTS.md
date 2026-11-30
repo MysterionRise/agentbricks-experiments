@@ -7,7 +7,9 @@ subcommands `validate`, `setup`, `deploy`, `eval`, `cost`. `config.py` holds
 `Settings` (pydantic-settings, `ABX_` prefix). `corpus.py` and `ka.py` talk to
 the Databricks SDK; `evaluate.py` talks to MLflow; `seed.py`, `gate.py`,
 `cost.py` (apart from one SQL call) and `report.py` are pure and fully
-unit-tested. Content lives in `data/corpus/` and `evals/seed.jsonl`. Infra is
+unit-tested. `packs.py` loads content packs: each `packs/<name>/` has a
+`pack.toml`, a `corpus/` and an `evals/seed.jsonl`. `halcyon` is the frozen
+legacy Knowledge Assistant baseline; `novaclean` is the main demo. Infra is
 `databricks.yml` + `resources/jobs.yml` and `.github/workflows/`. Decisions are
 in `docs/adr/`.
 
@@ -31,8 +33,10 @@ Logging, never `print`, in `src/`.
 ## Testing
 
 Tests under `tests/unit/`, named `test_*.py`. Mock the SDK and MLflow; never
-reach the network. Tests that read `evals/seed.jsonl` or `data/corpus/` are the
-schema check for content changes: update both when a policy fact changes.
+reach the network. Tests that read a pack's `evals/seed.jsonl` or `corpus/` are
+the schema check for content changes: update both when a policy fact changes.
+A frozen pack (`frozen = true`, `seed_sha8` in `pack.toml`) is never edited;
+`abx validate` fails if its seed changes.
 
 ## Content rules
 

@@ -26,11 +26,11 @@ artifacts:
 
 variables:
   catalog:
-    description: Unity Catalog catalog for the schema, volume and eval dataset
-    default: main
+    description: Unity Catalog catalog that holds every abx pack's schema
+    default: abx_demo
   schema:
-    description: Schema under the catalog
-    default: ab_demo
+    description: Schema of the Halcyon baseline under the catalog
+    default: halcyon
   sql_warehouse_id:
     description: SQL warehouse used by cost_job to read system tables (optional)
     default: ""

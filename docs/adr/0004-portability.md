@@ -12,8 +12,8 @@ than fear it.
 
 | Asset | Portability | Notes |
 |---|---|---|
-| Corpus (`data/corpus/`) | Full | Plain markdown in git. |
-| Eval seed (`evals/seed.jsonl`) | Full | Plain JSON lines; the expected facts and guidelines are the valuable part. |
+| Corpus (`packs/<name>/corpus/`) | Full | Plain markdown in git. |
+| Eval seed (`packs/<name>/evals/seed.jsonl`) | Full | Plain JSON lines; the expected facts and guidelines are the valuable part. |
 | Gate logic (`src/abx/gate.py`) | Full | Pure Python over a DataFrame; works on any MLflow 3 evaluation output. |
 | Judges | High | MLflow's built-in scorers run outside Databricks with any supported judge model. Scores will differ by judge model, so thresholds would be re-baselined. |
 | Evaluation dataset in Unity Catalog | Medium | Exportable to a table or JSONL; the versioning and lineage are Databricks features. |

@@ -14,7 +14,7 @@ from abx.seed import (
 
 
 def test_repo_seed_is_valid(repo_root: Path):
-    records = load_seed(repo_root / "evals" / "seed.jsonl")
+    records = load_seed(repo_root / "packs" / "halcyon" / "evals" / "seed.jsonl")
     kinds = {r.kind for r in records}
     assert kinds == {"direct", "multi_doc", "out_of_scope"}
     assert len(records) >= 30
@@ -22,8 +22,8 @@ def test_repo_seed_is_valid(repo_root: Path):
 
 
 def test_seed_sources_exist_in_corpus(repo_root: Path):
-    corpus = {p.stem for p in (repo_root / "data" / "corpus").glob("*.md")}
-    for record in load_seed(repo_root / "evals" / "seed.jsonl"):
+    corpus = {p.stem for p in (repo_root / "packs" / "halcyon" / "corpus").glob("*.md")}
+    for record in load_seed(repo_root / "packs" / "halcyon" / "evals" / "seed.jsonl"):
         missing = set(record.source_docs) - corpus
         assert not missing, f"{record.id} cites unknown docs {missing}"
 

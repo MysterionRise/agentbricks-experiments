@@ -1,9 +1,9 @@
 """Render the copilot's agent.toml from its committed template.
 
 ``agent.template.toml`` names Genie Agents by title (``{{space:<title>}}``) and UC
-functions by ``{{catalog}}.{{schema}}``; the rendered ``agent.toml`` holds the
-workspace-specific ids and stays out of git (AGENTS.md: no workspace ids
-committed).
+functions by ``{{catalog}}.{{schema}}``. The rendered ``agent.toml`` holds the
+workspace's Genie space ids (never hosts, tokens or user names) and is committed
+for the demo workspace, because ``agentbricks deploy`` syncs only tracked files.
 """
 
 from __future__ import annotations

@@ -1,7 +1,9 @@
 # Committed template for agent.toml. `abx --pack novaclean copilot render` resolves
 # each "space:" placeholder to the id of the Genie Agent with that title and the
-# catalog and schema placeholders to the pack's names, then writes agent.toml
-# (git-ignored: it holds workspace-specific ids).
+# catalog and schema placeholders to the pack's names, then writes agent.toml.
+# agent.toml is committed as rendered for the demo workspace (the deploy syncs only
+# files git tracks); it holds Genie space ids, never hosts, tokens or user names.
+# Re-render it for any other workspace.
 schema_version = 1
 
 [agent]

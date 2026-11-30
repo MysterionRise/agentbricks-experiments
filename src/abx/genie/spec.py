@@ -137,7 +137,14 @@ def _lines(text: str) -> list[str]:
 
 def _placeholders(authored: AuthoredSpace, names: Names) -> dict[str, str]:
     objects = [*authored.metric_views, *authored.tables]
-    return {o: names.fqn(o).replace("`", "") for o in objects}
+    out = {o: names.fqn(o).replace("`", "") for o in objects}
+    # {{fn:name}} for trusted SQL functions, rendered like tables.
+    out.update({f"fn_{f}": names.fqn(f).replace("`", "") for f in authored.sql_functions})
+    return out
+
+
+def _render(sql: str, ph: dict[str, str]) -> str:
+    return render_sql(sql.replace("{{fn:", "{{fn_"), ph)
 
 
 def _table_configs(table: str, ont: Ontology, matching: list[str]) -> list[dict[str, Any]]:
@@ -205,7 +212,7 @@ def compile_space(
             {
                 "id": stable_id("example", ex.question),
                 "question": [ex.question],
-                "sql": _lines(render_sql(ex.sql, ph)),
+                "sql": _lines(_render(ex.sql, ph)),
                 **({"usage_guidance": [ex.usage_guidance]} if ex.usage_guidance else {}),
             }
             for ex in authored.example_sqls
@@ -224,7 +231,7 @@ def compile_space(
         q: dict[str, Any] = {
             "id": bid,
             "question": [b.question],
-            "answer": [{"format": "SQL", "content": _lines(render_sql(b.sql, ph))}],
+            "answer": [{"format": "SQL", "content": _lines(_render(b.sql, ph))}],
         }
         if b.evaluation_note:
             q["evaluation_note"] = [b.evaluation_note]

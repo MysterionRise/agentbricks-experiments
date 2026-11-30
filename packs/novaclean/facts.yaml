@@ -151,9 +151,8 @@ policy:
   funding_share_of_depth: 0.7
 
 # Annual NovaClean retail sales value per retailer and category, GBP millions:
-# category value times NovaClean brand share, from the JBP fact base
-# The generator scales sell-in
-# to these, so both demos tell the same size of story.
+# category value times NovaClean brand share, from the JBP fact base. The
+# generator scales sell-in to these, so both demos tell the same size of story.
 jbp_retail_value_m:
   MAXI: {SURF: 8.253, LAUN: 14.841, FABC: 7.858, DISH: 12.249}
   VALU: {SURF: 12.343, LAUN: 13.167, FABC: 13.257, DISH: 4.326}

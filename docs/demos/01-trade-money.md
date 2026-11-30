@@ -23,7 +23,7 @@ Open three tabs:
 
 Ask: *"Which retailer and category is furthest below plan this year?"*
 
-![Act 1 in the Genie Agent](media/novaclean_act1_genie_below_plan.gif)
+*Recording: `docs/demos/media/novaclean_act1_genie_below_plan.gif`. Kept locally, not in git, because it shows the workspace host and the presenter's account.*
 
 What to expect:
 
@@ -42,7 +42,7 @@ Talking point: the Genie Agent is code. Its tables, metric views, instructions, 
 
 ## Act 2: Follow the money (copilot)
 
-![Act 2 in the copilot: recoverable deductions, drafts and human approval](media/novaclean_act2_copilot_disputes.gif)
+*Recording: `docs/demos/media/novaclean_act2_copilot_disputes.gif`. Kept locally, not in git, because it shows the workspace host and the presenter's account.*
 
 Ask: *"Which MaxiMart deductions are invalid, how much can we recover, by when, and who must approve?"*
 
@@ -68,7 +68,7 @@ A person clicks Approve, and the drafts are recorded with status `DRAFT_APPROVED
 
 ## Act 3: Reallocate (copilot, with the JBP Copilot's fact base)
 
-![Act 3 in the copilot: promo ROI against the 2027 JBP plan](media/novaclean_act3_copilot_reallocate.gif)
+*Recording: `docs/demos/media/novaclean_act3_copilot_reallocate.gif`. Kept locally, not in git, because it shows the workspace host and the presenter's account.*
 
 Ask: *"Where should next year's trade investment go instead?"*
 

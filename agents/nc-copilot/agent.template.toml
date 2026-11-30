@@ -3,7 +3,9 @@
 # catalog and schema placeholders to the pack's names, then writes agent.toml.
 # agent.toml is committed as rendered for the demo workspace (the deploy syncs only
 # files git tracks); it holds Genie space ids, never hosts, tokens or user names.
-# Re-render it for any other workspace.
+# Re-render it for any other workspace. `agentbricks deploy` also rewrites app.yaml
+# with deployment-specific env; keep the committed template (git update-index
+# --skip-worktree agents/nc-copilot/app.yaml hides those local changes).
 schema_version = 1
 
 [agent]

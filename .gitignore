@@ -35,3 +35,7 @@ coverage.xml
 # OS
 .DS_Store
 Thumbs.db
+
+# Demo recordings show the workspace host and the presenter's account; keep them
+# out of this public repository and share them separately.
+docs/demos/media/

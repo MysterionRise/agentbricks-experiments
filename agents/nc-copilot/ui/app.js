@@ -1640,11 +1640,16 @@ async function resume(decision) {
     appendError(new Error("No paused run is loaded for the current routing session."));
     return;
   }
-  const payload =
+  // The server requires one decision per pending tool call. The panel approves or
+  // rejects them together, so repeat the decision for every action request.
+  const count = Math.max(1, state.pendingInterrupt?.value?.action_requests?.length || 1);
+  const one =
     decision === "approve"
-      ? { resume: { decisions: [{ type: "approve" }] } }
-      : { resume: { decisions: [{ type: "reject", message: "Rejected from the Agent Bricks demo UI." }] } };
-  appendMessage("system", decision === "approve" ? "Approved pending tool call." : "Rejected pending tool call.", "Human decision");
+      ? { type: "approve" }
+      : { type: "reject", message: "Rejected from the Agent Bricks demo UI." };
+  const payload = { resume: { decisions: Array.from({ length: count }, () => ({ ...one })) } };
+  const noun = count === 1 ? "pending tool call" : `${count} pending tool calls`;
+  appendMessage("system", decision === "approve" ? `Approved ${noun}.` : `Rejected ${noun}.`, "Human decision");
   setBusy(true, "Resuming");
   try {
     await dispatch(payload, "streaming");

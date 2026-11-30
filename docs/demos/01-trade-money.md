@@ -42,6 +42,8 @@ Talking point: the Genie Agent is code. Its tables, metric views, instructions, 
 
 ## Act 2: Follow the money (copilot)
 
+![Act 2 in the copilot: recoverable deductions, drafts and human approval](media/novaclean_act2_copilot_disputes.gif)
+
 Ask: *"Which MaxiMart deductions are invalid, how much can we recover, by when, and who must approve?"*
 
 | Deduction | Why it is invalid (evidence from the PDFs) | Recoverable | Deadline | Approver |
@@ -58,13 +60,31 @@ Where the evidence comes from:
 - **`deduction_assessments`:** the rules engine that combines the extracted fields.
 - **The knowledge graph:** `kg_neighbors('deduction:DD-MAXI-00112')` shows the `OVERLAPS_CLAIM` edge to DD-MAXI-00111.
 
-Ask: *"Draft the disputes."* The copilot calls `draft_dispute` once per deduction. Each call pauses for **human approval** in the chat app, because the AI assistants policy says an assistant drafts and a person decides.
+Ask: *"Draft all of them as disputes raised together this week, with the right approver."* The copilot calls `draft_dispute` once per deduction. The run pauses with **HUMAN APPROVAL REQUIRED**, because the AI assistants policy says an assistant drafts and a person decides.
+
+Because the three disputes are raised together, the copilot routes all three to the **Commercial Director**. Their combined GBP 192,690.87 falls in that role's band (policy 06, section 3 rule 3).
+
+A person clicks Approve, and the drafts are recorded with status `DRAFT_APPROVED_FOR_SUBMISSION`. Nothing is sent to MaxiMart.
 
 ## Act 3: Reallocate (copilot, with the JBP Copilot's fact base)
 
+![Act 3 in the copilot: promo ROI against the 2027 JBP plan](media/novaclean_act3_copilot_reallocate.gif)
+
 Ask: *"Where should next year's trade investment go instead?"*
 
-The copilot compares promo ROI from `promo_metrics` with the 2027 JBP plan from the "NovaClean JBP Fact Base" Genie Agent. It suggests moving money from deep laundry TPRs to the eco-refill feature-and-display mechanics that earned 2.3x at FreshHold. This step links plan, execute and settle across two products.
+The copilot calls three tools in parallel:
+
+- `commercial_analyst`, for 2026 promo ROI by retailer and brand;
+- `jbp_plan`, the "NovaClean JBP Fact Base" Genie Agent, run as the asking user;
+- `policy_search`, for the investment rules.
+
+It recommends:
+
+- **Cut** four weak lines that hold about GBP 416k of planned 2027 investment. MaxiMart SoftFold is the weakest, at 0.6x in 2026 and 2.9x in the JBP.
+- **Increase** FreshHold SoftFold, MaxiMart BrightDish and PrimaStore PureWash, which beat the 2026 hurdle and run at 4.5x or more in the JBP.
+- **Hold and fix** strong JBP lines that lost money in 2026.
+
+It states its assumptions: it maps brands to JBP categories, and the two ROI definitions differ, so it compares rankings rather than levels. It adds that moving more than GBP 250k needs the CFO. This step links plan, execute and settle across two products.
 
 ## Acts 4 to 6
 

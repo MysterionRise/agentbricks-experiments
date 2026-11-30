@@ -1,0 +1,139 @@
+# Held-out benchmarks for the NovaClean Commercial Analyst.
+#
+# These are a test set, not examples. They are compiled into the space's
+# `benchmarks` (which Genie uses only to score), never into example SQL, and
+# `abx validate` fails if a benchmark question is close to an example question
+# or a seed question. Chat-mode scoring compares result sets, so each answer is
+# the canonical SQL; keep result shapes small and ordered.
+
+questions:
+  - id: b01-hero-realisation
+    question: What was MaxiMart's net revenue realisation for Laundry Detergents in 2026-Q3?
+    sql: |
+      SELECT MEASURE(`Net Revenue Realisation`) AS realisation
+      FROM {{gtn_metrics}}
+      WHERE `Retailer` = 'MaxiMart' AND `Category` = 'Laundry Detergents' AND `Fiscal Quarter` = '2026-Q3'
+
+  - id: b02-worst-vs-plan
+    question: Which retailer, category and quarter of 2026 had the largest realisation gap below plan?
+    sql: |
+      SELECT `Retailer`, `Category`, `Fiscal Quarter`, MEASURE(`Realisation Gap Points`) AS gap_points
+      FROM {{plan_metrics}}
+      WHERE `Fiscal Year` = 2026
+      GROUP BY ALL
+      ORDER BY gap_points DESC
+      LIMIT 1
+
+  - id: b03-trade-spend-2025
+    question: How much trade spend did each retailer cost us in 2025?
+    sql: |
+      SELECT `Retailer`, MEASURE(`Trade Spend`) AS trade_spend
+      FROM {{gtn_metrics}}
+      WHERE `Fiscal Year` = 2025
+      GROUP BY ALL
+      ORDER BY trade_spend DESC
+
+  - id: b04-best-q3-promo
+    question: Which promotion that started in 2026-Q3 had the best ROI?
+    sql: |
+      SELECT `Promotion`, `Retailer`, MEASURE(`Promo ROI`) AS roi
+      FROM {{promo_metrics}}
+      WHERE `Fiscal Quarter` = '2026-Q3'
+      GROUP BY ALL
+      ORDER BY roi DESC
+      LIMIT 1
+
+  - id: b05-hero-promo-roi
+    question: What ROI did the PureWash Summer Mega Deal deliver?
+    sql: |
+      SELECT MEASURE(`Promo ROI`) AS roi
+      FROM {{promo_metrics}}
+      WHERE `Promotion` = 'PureWash Summer Mega Deal'
+
+  - id: b06-loss-making-2026
+    question: How many promotions that started in 2026 returned less than they cost in funding?
+    sql: |
+      WITH per_promo AS (
+        SELECT `Promotion ID`, MEASURE(`Promo ROI`) AS roi
+        FROM {{promo_metrics}}
+        WHERE `Fiscal Year` = 2026
+        GROUP BY ALL
+      )
+      SELECT COUNT_IF(roi < 1.0) AS loss_making FROM per_promo
+
+  - id: b07-maximart-dc-otif-july
+    question: What was OTIF at each MaxiMart distribution centre in July 2026?
+    sql: |
+      SELECT `Distribution Centre`, MEASURE(`OTIF`) AS otif
+      FROM {{otif_metrics}}
+      WHERE `Retailer` = 'MaxiMart' AND `Fiscal Month` = '2026-07'
+      GROUP BY ALL
+      ORDER BY `Distribution Centre`
+
+  - id: b08-primastore-otif-fines-q3
+    question: How much did PrimaStore deduct in OTIF fines in 2026-Q3?
+    sql: |
+      SELECT MEASURE(`Deducted Amount`) AS otif_fines
+      FROM {{deduction_metrics}}
+      WHERE `Retailer` = 'PrimaStore' AND `Reason` = 'OTIF_FINE' AND `Deduction Quarter` = '2026-Q3'
+
+  - id: b09-deductions-by-reason-2026
+    question: Break down 2026 deductions by reason code, largest first.
+    sql: |
+      SELECT `Reason`, MEASURE(`Deductions`) AS deductions, MEASURE(`Deducted Amount`) AS amount
+      FROM {{deduction_metrics}}
+      WHERE `Deduction Quarter` LIKE '2026-%'
+      GROUP BY ALL
+      ORDER BY amount DESC
+
+  - id: b10-dc-closure
+    question: Which retailer distribution centre closed in summer 2026, for how long and why?
+    sql: |
+      SELECT d.dc_name, r.retailer_name, c.start_date, c.end_date, c.reason
+      FROM {{dc_closures}} c
+      JOIN {{retailer_dcs}} d ON d.dc_id = c.dc_id
+      JOIN {{retailers}} r ON r.retailer_id = d.retailer_id
+      WHERE c.start_date BETWEEN DATE'2026-06-01' AND DATE'2026-08-31'
+
+  - id: b11-unresolved-q3
+    question: Show unresolved deductions by retailer for 2026-Q3.
+    sql: |
+      SELECT `Retailer`, MEASURE(`Unresolved Deductions`) AS unresolved
+      FROM {{gtn_metrics}}
+      WHERE `Fiscal Quarter` = '2026-Q3'
+      GROUP BY ALL
+      ORDER BY unresolved DESC
+
+  - id: b12-laundry-gross-2025
+    question: What were gross sales of Laundry Detergents at MaxiMart in 2025?
+    sql: |
+      SELECT MEASURE(`Gross Sales`) AS gross_sales
+      FROM {{gtn_metrics}}
+      WHERE `Retailer` = 'MaxiMart' AND `Category` = 'Laundry Detergents' AND `Fiscal Year` = 2025
+
+  - id: b13-tpr-depth
+    question: What was the average TPR depth by retailer for promotions starting in 2026?
+    sql: |
+      SELECT r.retailer_name, AVG(p.depth_pct) AS avg_depth_pct
+      FROM {{promotions}} p
+      JOIN {{retailers}} r ON r.retailer_id = p.retailer_id
+      WHERE p.mechanic = 'TPR' AND YEAR(p.start_week) = 2026
+      GROUP BY ALL
+      ORDER BY avg_depth_pct DESC
+
+  - id: b14-freshhold-promo-rate
+    question: What share of FreshHold's 2026 gross sales went on promo funding?
+    sql: |
+      SELECT MEASURE(`Promo Funding Rate`) AS promo_funding_rate
+      FROM {{gtn_metrics}}
+      WHERE `Retailer` = 'FreshHold' AND `Fiscal Year` = 2026
+
+  - id: b15-lowest-fill-q3
+    question: Which retailer had the lowest fill rate in 2026-Q3?
+    sql: |
+      SELECT `Retailer`, MEASURE(`Fill Rate`) AS fill_rate
+      FROM {{otif_metrics}}
+      WHERE `Fiscal Quarter` = '2026-Q3'
+      GROUP BY ALL
+      ORDER BY fill_rate ASC
+      LIMIT 1

@@ -51,8 +51,10 @@ class Settings(BaseSettings):
     # `input` list. Confirm with Playground → Get code; see docs/runbook.md.
     request_shape: RequestShape = "responses"
 
-    # Needed by `abx cost`; system tables are queried through a SQL warehouse.
+    # SQL warehouse for `abx cost`, data loads and the semantic layer. When the id is
+    # not set, the warehouse is found by name, so no workspace id is committed.
     sql_warehouse_id: str | None = None
+    warehouse_name: str = "abx-demo"
     cost_window_days: int = 7
 
     # Deploy polling

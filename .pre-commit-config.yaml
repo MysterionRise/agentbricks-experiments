@@ -37,6 +37,7 @@ repos:
           - "mlflow>=3.17,<3.18"
           - "pandas-stubs>=2.0"
           - "types-PyYAML>=6.0"
+          - "fpdf2>=2.8"
         args: ["--config-file=pyproject.toml", "src/"]
         pass_filenames: false
 

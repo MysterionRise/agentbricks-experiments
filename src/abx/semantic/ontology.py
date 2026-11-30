@@ -20,7 +20,9 @@ if TYPE_CHECKING:
 
 EntityKind = Literal["base", "derived", "extracted"]
 
-_SQL_TYPE = re.compile(r"^(STRING|INT|BIGINT|DOUBLE|DATE|TIMESTAMP|BOOLEAN|DECIMAL\(\d+,\s*\d+\))$")
+_SQL_TYPE = re.compile(
+    r"^(STRING|INT|BIGINT|DOUBLE|DATE|TIMESTAMP|BOOLEAN|VARIANT|DECIMAL\(\d+,\s*\d+\))$"
+)
 _IDENT = re.compile(r"^[a-z][a-z0-9_]*$")
 
 

@@ -422,6 +422,34 @@ entities:
       - {columns: [category_id], references: category}
 
   # -------------------------------------------------------------- extracted
+  doc_parsed:
+    table: doc_parsed
+    kind: extracted
+    domain: commercial
+    class: confidential
+    description: Every PDF in the volume's docs folder parsed once with ai_parse_document; re-runs parse only new files.
+    primary_key: [source_path]
+    columns:
+      source_path: {type: STRING, description: "Volume path of the PDF."}
+      doc_type: {type: STRING, description: "trade_agreement, deal_sheet or deduction_notice, from the folder."}
+      parsed: {type: VARIANT, description: "ai_parse_document output (pages, elements, error status)."}
+      text: {type: STRING, description: "Text of every parsed element, in reading order."}
+      parsed_at: {type: TIMESTAMP, description: "When the file was parsed."}
+
+  doc_extraction:
+    table: doc_extractions
+    kind: extracted
+    domain: commercial
+    class: confidential
+    description: Raw ai_extract responses per document, the input of the typed extracted tables and of the extraction accuracy gate.
+    primary_key: [source_path]
+    columns:
+      source_path: {type: STRING, description: "Volume path of the PDF."}
+      doc_type: {type: STRING, description: "Document type."}
+      response: {type: VARIANT, description: "ai_extract response object."}
+      error_message: {type: STRING, description: "ai_extract error, if any."}
+      extracted_at: {type: TIMESTAMP, description: "When the fields were extracted."}
+
   agreement_term:
     table: agreement_terms
     kind: extracted
@@ -482,6 +510,7 @@ entities:
       period_end: {type: DATE, description: "End of the period claimed."}
       claimed_rate_pct: {type: DOUBLE, description: "Funding or fine rate the retailer applied, in percent."}
       claimed_amount_gbp: {type: DOUBLE, description: "Amount claimed, in GBP."}
+      notice_date: {type: DATE, description: "Remittance date on which the amount was deducted."}
       source_path: {type: STRING, description: "Volume path of the PDF."}
 
 # Metric views: the governed KPI layer. Sources and joins name tables by their
@@ -513,6 +542,7 @@ metric_views:
       - {name: Trade Spend, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line <> 'GROSS_SALES')", synonyms: [trade investment, trade money], currency: GBP}
       - {name: Net Revenue, expr: SUM(source.amount_gbp), synonyms: [net sales, NSV], currency: GBP}
       - {name: Trade Spend Rate, expr: "MEASURE(`Trade Spend`) / MEASURE(`Gross Sales`)", synonyms: [trade spend percent, trade rate], percent: true}
+      - {name: Promo Funding Rate, expr: "MEASURE(`Promo Funding`) / MEASURE(`Gross Sales`)", synonyms: [promo funding share, share of gross sales on promotions, promo spend rate], comment: "A fraction of gross sales (0.05 = 5%); do not multiply by 100.", percent: true}
       - {name: Net Revenue Realisation, expr: "MEASURE(`Net Revenue`) / MEASURE(`Gross Sales`)", synonyms: [realisation, net to gross], percent: true}
 
   promo_metrics:

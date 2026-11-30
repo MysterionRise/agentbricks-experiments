@@ -85,6 +85,7 @@ _PRODUCTS: dict[str, list[tuple[str, str, float, bool]]] = {
 }
 
 _MECHANICS = (("TPR", 0.6), ("MULTIBUY", 0.2), ("FEATURE_DISPLAY", 0.2))
+_MECHANIC_LABEL = {"TPR": "TPR", "MULTIBUY": "Multibuy", "FEATURE_DISPLAY": "Feature & Display"}
 
 
 @dataclass
@@ -301,7 +302,7 @@ class _Gen:
                             "promo_id": f"PR-{rid}-{brand['id']}-{year}-{k + 1:02d}",
                             "retailer_id": rid,
                             "brand_id": brand["id"],
-                            "promo_name": f"{brand['name']} {mech.replace('_', ' ').title()} "
+                            "promo_name": f"{brand['name']} {_MECHANIC_LABEL[mech]} "
                             f"{start.strftime('%b %Y')}",
                             "mechanic": mech,
                             "depth_pct": depth,
@@ -731,7 +732,10 @@ class _Gen:
                 -row["accrual_gbp"],
             )
         for row in self.tables["deductions"]:
-            rid, cat, when = row["retailer_id"], row["category_id"], row["deduction_date"]
+            # Deductions book to the week they fall in (its Monday), like the SQL.
+            day = _d(row["deduction_date"])
+            rid, cat = row["retailer_id"], row["category_id"]
+            when = (day - timedelta(days=day.weekday())).isoformat()
             if row["reason_code"] == "PROMO":
                 add(rid, cat, when, "UNRESOLVED_DEDUCTIONS", -row["unresolved_gbp"])
             elif row["reason_code"] == "OTIF_FINE":

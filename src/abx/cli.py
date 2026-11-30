@@ -14,9 +14,14 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 from abx.config import Settings, load_settings
 from abx.packs import DEFAULT_PACK, REPO_ROOT, Pack, PackError, load_pack
+
+if TYPE_CHECKING:
+    from abx.genie.spec import CompiledSpace
+    from abx.semantic.ontology import Ontology
 
 log = logging.getLogger("abx")
 
@@ -73,7 +78,202 @@ def build_parser() -> argparse.ArgumentParser:
     p_paths = sub.add_parser("paths", help="print a resolved Unity Catalog path for this pack")
     p_paths.add_argument("kind", choices=PATH_KINDS)
 
+    p_data = sub.add_parser("data", help="generated data: write locally or load into the workspace")
+    data_sub = p_data.add_subparsers(dest="data_command", required=True)
+    p_gen = data_sub.add_parser(
+        "generate", help="regenerate ground_truth.json (and CSVs with --out)"
+    )
+    p_gen.add_argument("--out", type=Path, default=None, help="also write the table CSVs here")
+    data_sub.add_parser("load", help="generate, upload the CSVs and replace the base tables")
+
+    p_sem = sub.add_parser("semantic", help="the ontology as Unity Catalog objects")
+    sem_sub = p_sem.add_subparsers(dest="semantic_command", required=True)
+    p_comp = sem_sub.add_parser("compile", help="write the compiled SQL to a folder for review")
+    p_comp.add_argument("--out", type=Path, required=True)
+    sem_sub.add_parser("apply", help="derived tables, tags, foreign keys and metric views")
+
+    p_genie = sub.add_parser("genie", help="the pack's Genie Agent, defined as code")
+    genie_sub = p_genie.add_subparsers(dest="genie_command", required=True)
+    p_render = genie_sub.add_parser("render", help="print or write the compiled serialized_space")
+    p_render.add_argument("--out", type=Path, default=None)
+    genie_sub.add_parser("diff", help="differences between git and the workspace copy")
+    genie_sub.add_parser("deploy", help="update the Genie Agent with this title, or create it")
+    p_bench = genie_sub.add_parser("bench", help="run the benchmarks and apply the Genie gate")
+    p_bench.add_argument("--pyproject", type=Path, default=DEFAULT_PYPROJECT)
+    p_bench.add_argument("--only", nargs="*", default=None, help="authored benchmark ids")
+    p_bench.add_argument("--out", type=Path, default=DEFAULT_OUT)
+
     return parser
+
+
+def _compiled_space(pack: Pack, settings: Settings) -> CompiledSpace:
+    """Compile genie/commercial_analyst.yaml + benchmarks + ontology for this pack."""
+    import yaml
+
+    from abx.genie.spec import AuthoredSpace, Benchmarks, compile_space
+    from abx.semantic.compile import Names
+
+    _, _, ont = _pack_inputs(pack)
+    genie_dir = pack.path("genie")
+    authored = AuthoredSpace.model_validate(
+        yaml.safe_load((genie_dir / "commercial_analyst.yaml").read_text(encoding="utf-8"))
+    )
+    benchmarks = Benchmarks.model_validate(
+        yaml.safe_load((genie_dir / "benchmarks.yaml").read_text(encoding="utf-8"))
+    )
+    return compile_space(authored, benchmarks, ont, Names(settings.catalog, settings.schema_name))
+
+
+def cmd_genie(args: argparse.Namespace, pack: Pack, settings: Settings) -> int:
+    """render, diff, deploy or bench the pack's Genie Agent."""
+    import json
+
+    compiled = _compiled_space(pack, settings)
+    if args.genie_command == "render":
+        text = json.dumps(compiled.space, indent=2, sort_keys=True)
+        if args.out:
+            args.out.write_text(text + "\n", encoding="utf-8")
+            log.info("serialized_space written to %s", args.out)
+        else:
+            print(text)  # noqa: T201 - the command's output is the payload
+        return 0
+    from databricks.sdk import WorkspaceClient
+
+    from abx.genie import bench, deploy
+    from abx.genie.spec import diff_spaces
+    from abx.semantic.apply import resolve_warehouse
+
+    w = WorkspaceClient()
+    if args.genie_command == "deploy":
+        space_id = deploy.deploy_space(w, resolve_warehouse(w, settings), compiled)
+        log.info("Genie Agent ready: %s", space_id)
+        return 0
+    existing = deploy.find_space(w, compiled.title)
+    if existing is None or not existing.space_id:
+        log.error("no Genie Agent titled %r; run `abx genie deploy` first", compiled.title)
+        return 2
+    drift = diff_spaces(compiled.space, deploy.remote_space(w, existing.space_id))
+    if args.genie_command == "diff":
+        for line in drift:
+            log.warning("drift %s", line)
+        log.info("%d differences", len(drift))
+        return 1 if drift else 0
+    if drift:
+        log.error("the workspace space differs from git (%d paths); deploy first", len(drift))
+        return 2
+    wanted = None
+    if args.only:
+        by_authored = {v: k for k, v in compiled.benchmark_ids.items()}
+        wanted = [by_authored[i] for i in args.only]
+    run = bench.run_benchmarks(w, existing.space_id, wanted)
+    ids = compiled.benchmark_ids
+    if wanted:
+        ids = {k: v for k, v in ids.items() if k in wanted}
+    summary = bench.summarize_bench(
+        run.eval_run_id or "",
+        bench.collect_assessments(w, existing.space_id, run.eval_run_id or ""),
+        ids,
+    )
+    verdict = bench.apply_bench_gate(summary, bench.GenieThresholds.from_pyproject(args.pyproject))
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "genie_bench_summary.json").write_text(
+        json.dumps(summary.as_dict(), indent=2) + "\n", encoding="utf-8"
+    )
+    log.info(
+        "Genie benchmark accuracy %.2f (%d/%d)", summary.accuracy, summary.good, summary.questions
+    )
+    for failure in summary.failures:
+        log.warning("benchmark %s: %s", *failure)
+    for reason in verdict.reasons:
+        log.error("gate: %s", reason)
+    log.info("Genie gate %s", "PASSED" if verdict.passed else "FAILED")
+    return 0 if verdict.passed else 1
+
+
+def _pack_inputs(pack: Pack) -> tuple[dict[str, Any], dict[str, Any], Ontology]:
+    """facts, storylines and ontology of a pack that has a [files] table."""
+    import yaml
+
+    from abx.semantic.ontology import load_ontology
+
+    files = pack.extra.get("files", {})
+    if not files:
+        msg = f"pack {pack.name} has no [files] table; it has no generated data"
+        raise PackError(msg)
+    facts = yaml.safe_load(pack.path(files["facts"]).read_text(encoding="utf-8"))
+    story = yaml.safe_load(pack.path(files["storylines"]).read_text(encoding="utf-8"))
+    return facts, story, load_ontology(pack.path(files["ontology"]))
+
+
+def cmd_data(args: argparse.Namespace, pack: Pack, settings: Settings | None) -> int:
+    """Generate the pack's world; write it locally or load it into the workspace."""
+    from abx.gen.csvio import ground_truth_json, table_files
+    from abx.gen.world import generate
+
+    facts, story, ont = _pack_inputs(pack)
+    world = generate(facts, story)
+    files = table_files(world, ont)
+    if args.data_command == "generate":
+        truth_path = pack.path(pack.extra["files"]["ground_truth"])
+        truth_path.write_text(ground_truth_json(world, files), encoding="utf-8")
+        log.info("ground truth written: %s", truth_path)
+        if args.out:
+            args.out.mkdir(parents=True, exist_ok=True)
+            for table, data in files.items():
+                (args.out / f"{table}.csv").write_bytes(data)
+            log.info("%d CSV files written to %s", len(files), args.out)
+        return 0
+    from databricks.sdk import WorkspaceClient
+
+    from abx.corpus import ensure_schema_and_volume
+    from abx.semantic import apply as sa
+
+    if settings is None:
+        msg = "data load needs resolved settings"
+        raise PackError(msg)
+    w = WorkspaceClient()
+    wh = sa.resolve_warehouse(w, settings)
+    ensure_schema_and_volume(w, settings)
+    paths = sa.upload_tables(w, settings, files)
+    sa.load_base_tables(w, wh, ont, sa.names_for(settings), paths)
+    log.info("base tables loaded into %s", settings.schema_fqn)
+    return 0
+
+
+def cmd_semantic(args: argparse.Namespace, pack: Pack, settings: Settings) -> int:
+    """Compile the ontology to SQL, or apply it to the workspace."""
+    from abx.semantic import compile as sc
+
+    _, _, ont = _pack_inputs(pack)
+    names = sc.Names(settings.catalog, settings.schema_name)
+    if args.semantic_command == "compile":
+        from abx.semantic.apply import derived_queries
+
+        args.out.mkdir(parents=True, exist_ok=True)
+        tables = [sc.create_table(e, names) for e in ont.entities.values()]
+        derived = [
+            f"-- {t}\n{q}" for t, q in derived_queries(pack.path("sql/derived"), names).items()
+        ]
+        parts = {
+            "01_tables.sql": tables,
+            "02_derived.sql": derived,
+            "03_tags.sql": [s for e in ont.entities.values() for s in sc.tag_statements(e, names)],
+            "04_foreign_keys.sql": sc.foreign_key_statements(ont, names),
+            "05_metric_views.sql": sc.metric_view_statements(ont, names),
+        }
+        for name, stmts in parts.items():
+            (args.out / name).write_text(";\n\n".join(stmts) + ";\n", encoding="utf-8")
+        log.info("compiled SQL written to %s", args.out)
+        return 0
+    from databricks.sdk import WorkspaceClient
+
+    from abx.semantic import apply as sa
+
+    w = WorkspaceClient()
+    wh = sa.resolve_warehouse(w, settings)
+    sa.build_derived(w, wh, ont, names, pack.path("sql/derived"))
+    sa.apply_semantics(w, wh, ont, names)
+    return 0
 
 
 def cmd_paths(args: argparse.Namespace, settings: Settings) -> int:
@@ -241,6 +441,8 @@ def main(argv: list[str] | None = None) -> int:
         args.seed = pack.seed_path
     if args.command == "validate":
         return cmd_validate(args, pack)
+    if args.command == "data" and args.data_command == "generate":
+        return cmd_data(args, pack, None)
     for item in args.set:
         key, sep, value = item.partition("=")
         if not sep or not key.startswith("ABX_"):
@@ -254,6 +456,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if args.command == "paths":
         return cmd_paths(args, settings)
+    if args.command == "data":
+        return cmd_data(args, pack, settings)
+    if args.command == "semantic":
+        return cmd_semantic(args, pack, settings)
+    if args.command == "genie":
+        return cmd_genie(args, pack, settings)
     if args.command == "setup":
         return cmd_setup(args, settings)
     if args.command == "deploy":

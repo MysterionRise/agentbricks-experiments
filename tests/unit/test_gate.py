@@ -60,7 +60,22 @@ def test_repo_thresholds_load(repo_root: Path):
 def test_missing_gate_table(tmp_path: Path):
     p = tmp_path / "pyproject.toml"
     p.write_text("[tool.other]\nx = 1\n")
-    with pytest.raises(ValueError, match=r"tool\.abx\.gate"):
+    with pytest.raises(ValueError, match=r"tool\.abx\.gate\.ka"):
+        GateThresholds.from_pyproject(p)
+
+
+def test_threshold_typo_is_rejected(tmp_path: Path, repo_root: Path):
+    good = (repo_root / "pyproject.toml").read_text()
+    p = tmp_path / "pyproject.toml"
+    p.write_text(good.replace("min_rows_evaluated", "min_rows_evaluted"))
+    with pytest.raises(ValueError, match="min_rows_evaluted"):
+        GateThresholds.from_pyproject(p)
+
+
+def test_gate_section_must_be_a_table(tmp_path: Path):
+    p = tmp_path / "pyproject.toml"
+    p.write_text("[tool.abx.gate]\nka = 1\n")
+    with pytest.raises(ValueError, match="must be a table"):
         GateThresholds.from_pyproject(p)
 
 

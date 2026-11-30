@@ -26,7 +26,7 @@ time, with a threshold that is reviewed in a pull request.
    per-row refusal rule; `RelevanceToQuery`, `Safety`, and
    `RetrievalGroundedness` round it out. The dataset lives in Unity Catalog via
    `mlflow.genai.datasets`, so it is versioned and has lineage to each run.
-5. **Thresholds in `pyproject.toml`.** `[tool.abx.gate]` is read at run time.
+5. **Thresholds in `pyproject.toml`.** `[tool.abx.gate.ka]` is read at run time.
    Lowering a threshold is a diff with a reviewer, not a flag on a job.
 6. **Fail closed.** A missing judge output (no column, all NaN) fails the gate.
    An empty or truncated dataset fails the gate (`min_rows_evaluated`).

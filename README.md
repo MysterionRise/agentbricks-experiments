@@ -14,7 +14,7 @@ front of people is in this repository.
 | Question a CTO gets asked | Where the answer lives |
 |---|---|
 | Can we rebuild it in a new workspace? | `databricks.yml`, `resources/jobs.yml`, `abx setup` / `abx deploy` |
-| How do we know it is good enough? | `packs/halcyon/evals/seed.jsonl`, `[tool.abx.gate]` in `pyproject.toml`, `abx eval` |
+| How do we know it is good enough? | `packs/halcyon/evals/seed.jsonl`, `[tool.abx.gate.ka]` in `pyproject.toml`, `abx eval` |
 | What does it cost per thousand questions? | `abx cost` over system tables, `reports/latest.md` |
 | Why Agent Bricks and not our own stack? | `docs/adr/0001-why-agent-bricks.md` |
 | What are we locked into? | `docs/adr/0004-portability.md` |
@@ -76,7 +76,7 @@ to the assistant as examples.
 | Safety | all | 0 failures |
 | Retrieval groundedness | direct + multi_doc | reported, not gated yet |
 
-Thresholds are in `pyproject.toml` under `[tool.abx.gate]`, so changing one is a
+Thresholds are in `pyproject.toml` under `[tool.abx.gate.ka]`, so changing one is a
 reviewed diff. `docs/adr/0002-eval-gate.md` explains the choices.
 
 ## Latest run

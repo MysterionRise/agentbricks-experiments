@@ -119,3 +119,57 @@ def test_seed_hash_tracks_content_and_shape_not_formatting():
     assert len(seed_hash(a, "responses")) == 8
     assert seed_hash(a, "responses") != seed_hash(edited, "responses")
     assert seed_hash(a, "responses") != seed_hash(a, "chat")
+
+
+def _agent_row(**over):
+    row = {
+        "id": "n1",
+        "kind": "structured",
+        "question": "What was MaxiMart laundry net revenue in Q3?",
+        "expected_values": {"net_revenue_eur": 1234.5},
+        "expected_tools": ["commercial_analyst"],
+    }
+    row.update(over)
+    return row
+
+
+@pytest.mark.parametrize(
+    ("over", "message"),
+    [
+        ({"expected_tools": []}, "at least 1 expected tools"),
+        ({"expected_values": {}}, "expected fact"),
+        ({"kind": "mixed", "expected_facts": ["f"]}, "at least 2 expected tools"),
+        ({"kind": "policy", "expected_facts": ["f"]}, "at least 1 source docs"),
+        ({"kind": "action", "expected_facts": ["f"]}, "expected action"),
+        ({"forbidden_tools": ["commercial_analyst"]}, "both expected and forbidden"),
+    ],
+)
+def test_agent_kind_rules(over, message):
+    with pytest.raises(ValueError, match=message):
+        SeedRecord.model_validate(_agent_row(**over))
+
+
+def test_agent_row_expectations_reach_mlflow():
+    row = SeedRecord.model_validate(
+        _agent_row(
+            kind="action",
+            expected_facts=["drafts a dispute"],
+            expected_tools=["deduction_evidence", "draft_dispute"],
+            forbidden_tools=["web_search"],
+            action={"tool": "draft_dispute", "args": {"deduction_id": "D-1", "amount_eur": 10.0}},
+        )
+    )
+    exp = to_mlflow_records([row], "responses")[0]["expectations"]
+    assert exp["expected_tools"] == ["deduction_evidence", "draft_dispute"]
+    assert exp["forbidden_tools"] == ["web_search"]
+    assert exp["expected_values"] == {"net_revenue_eur": 1234.5}
+    assert exp["expected_action"] == {
+        "tool": "draft_dispute",
+        "args": {"deduction_id": "D-1", "amount_eur": 10.0},
+    }
+
+
+def test_halcyon_rows_carry_no_agent_expectations(repo_root: Path):
+    records = load_seed(repo_root / "packs" / "halcyon" / "evals" / "seed.jsonl")
+    keys = {k for rec in to_mlflow_records(records, "responses") for k in rec["expectations"]}
+    assert keys == {"expected_facts", "guidelines"}

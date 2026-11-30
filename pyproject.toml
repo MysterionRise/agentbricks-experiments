@@ -10,13 +10,17 @@ readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
 dependencies = [
-  "databricks-sdk>=0.154.0",
+  # 0.171 is the first release checked with the Genie eval-run and Knowledge
+  # Assistant APIs this package calls (docs/status.md).
+  "databricks-sdk>=0.171.0",
   # The gate reads MLflow's evaluation result table, whose shape changes between
   # minor versions. tests/contract pins the shape; upgrade both together.
   "mlflow>=3.17,<3.18",
   "pydantic>=2.0",
   "pydantic-settings>=2.3.0",
   "pandas>=2.0",
+  # Pack content (ontology, facts, storylines, Genie specs) is YAML.
+  "pyyaml>=6.0",
 ]
 
 [project.scripts]
@@ -36,7 +40,7 @@ dev = [
   "bandit[toml]>=1.9.4",
   "pre-commit>=3.7.0",
   "pandas-stubs>=2.0",
-  "pyyaml>=6.0",
+  "types-PyYAML>=6.0",
 ]
 
 [tool.hatch.build.targets.wheel]

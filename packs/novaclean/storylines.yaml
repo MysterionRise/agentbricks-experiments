@@ -1,0 +1,81 @@
+# The stories hidden in the generated data. The demo's questions lead to them.
+#
+# The generator injects each one on top of a realistic baseline (seasonality,
+# routine promotions, normal OTIF, everyday deductions). Unit tests check that
+# each story surfaces in the generated tables at the stated size. The
+# ground_truth.json produced alongside the data records the exact figures that
+# the seed and the benchmarks use.
+
+seed: 20261130          # random.Random seed: same seed, same bytes
+
+hero:
+  id: maximart-laundry-q3
+  summary: >-
+    MaxiMart Laundry Detergents net revenue realisation falls well below plan
+    in FY2026 Q3, the worst gap of any retailer and category this year. Three
+    causes: a 35% PureWash capsules-and-liquids TPR that is deeper than policy allows and has negative ROI because of forward buying, promo
+    deductions over-claimed at 30% against an agreed 24% (plus one duplicate
+    claim), and OTIF fines charged for deliveries to Northgate DC while
+    MaxiMart had closed it.
+  retailer: MAXI
+  category: LAUN
+  quarter: "2026-Q3"
+  realisation_gap_pts: [6.0, 10.0]     # acceptable band; the exact gap is in ground_truth.json
+  promotion:
+    id: PR-MAXI-PUREWASH-2026-27
+    name: PureWash Summer Mega Deal
+    brand: PUREWASH
+    pack_formats: [capsules, liquid]  # capsules and liquids on deal; powder and refills not
+    mechanic: TPR
+    depth_pct: 35
+    start_week: "2026-07-06"
+    weeks: 3
+    agreed_funding_pct: 24.0
+    lift_multiplier: 2.4           # promo units / baseline units
+    forward_buy_dip_pct: 45        # post-promo weeks lose this share of baseline
+  overclaim:
+    claimed_funding_pct: 30.0      # retailer deducts at 30% instead of 24%, above the 28% cap
+  duplicate:
+    week_index: 2                  # the third promo week is claimed twice
+  dc_closure:
+    dc: MAXI-NG
+    start: "2026-07-13"
+    end: "2026-08-02"
+    reason: Warehouse management system migration
+    notified: "2026-06-15"
+    fined_weeks: 3                 # OTIF fines charged anyway for these weeks
+
+controls:
+  - id: freshhold-refill-success
+    summary: >-
+      FreshHold SoftFold Eco Refill feature-and-display promotion in FY2026 Q3,
+      shallow (15%) with strong incremental lift: the best ROI in the period
+      and the natural place to move trade money.
+    promotion:
+      id: PR-FRSH-SOFTFOLD-2026-33
+      name: SoftFold Eco Refill Spotlight
+      retailer: FRSH
+      brand: SOFTFOLD
+      mechanic: FEATURE_DISPLAY
+      depth_pct: 15
+      start_week: "2026-08-10"
+      weeks: 3
+      agreed_funding_pct: 10.5
+      lift_multiplier: 2.1
+      forward_buy_dip_pct: 5
+  - id: primastore-otif-valid
+    summary: >-
+      PrimaStore OTIF fines in late Q3 are valid: a NovaClean plant capacity
+      issue cut fill rates to its hubs. These deductions must not be disputed.
+    retailer: PRIM
+    start: "2026-08-17"
+    weeks: 4
+    fill_rate: 0.86
+  - id: valudepot-listing-fees
+    summary: >-
+      ValuDepot charged listing fees for six new BrightDish SKUs in 2026 Q2 at
+      the agreed GBP 2,500 per SKU. Valid.
+    retailer: VALU
+    brand: BRIGHTDISH
+    new_skus: 6
+    week: "2026-04-06"

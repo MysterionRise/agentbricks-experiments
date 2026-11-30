@@ -1,0 +1,599 @@
+# NovaClean Home Care ontology: the semantic contract, as code.
+#
+# One file describes what every table means. `abx semantic compile` turns it into:
+#   * Unity Catalog COMMENTs on tables and columns, PRIMARY KEY / FOREIGN KEY
+#     constraints (RELY, so the optimizer and Genie can use them) and tags
+#     (data class from the policy manual, domain);
+#   * metric views (`metric_views:` below), the governed KPI layer;
+#   * Genie column configs (descriptions, synonyms), join specs and snippets.
+# `abx semantic drift` compares the workspace with this file and fails on drift.
+#
+# kind: base      generated source data (a stand-in for ERP, EDI and retailer feeds)
+#       derived   built by SQL in packs/novaclean/sql/derived from base tables
+#       extracted produced by ai_parse_document + ai_extract from PDFs in the volume
+
+version: 1
+company: NovaClean Home Care
+currency: GBP
+
+domains:
+  commercial: Customers, promotions, trade terms and trade spend.
+  supply: Deliveries, distribution centres and OTIF.
+  finance: Gross-to-net, plans, accruals and deductions.
+  reference: Products, brands, categories, calendar and people.
+
+# From the policy manual's data classification document (corpus 08).
+data_classes:
+  public: May be shared outside NovaClean.
+  internal: Default for business data; any NovaClean employee.
+  confidential: Trade terms, costs, margins and deduction details; commercial roles only.
+  restricted: Personal data and approval authorities; named roles only.
+
+glossary:
+  - term: Gross-to-net
+    synonyms: [GTN, gross to net, revenue waterfall]
+    definition: >-
+      The bridge from gross sales at list price to net revenue: gross sales minus
+      off-invoice discounts, promotional funding, growth rebates, OTIF fines and
+      other retailer deductions.
+  - term: Net revenue realisation
+    synonyms: [realisation, net-to-gross, NTG]
+    definition: Net revenue as a percentage of gross sales.
+  - term: Trade spend
+    synonyms: [trade investment, trade promotion spend, trade money]
+    definition: Every deduction from gross sales on the gross-to-net bridge.
+  - term: Temporary price reduction
+    synonyms: [TPR, price cut, discount promotion]
+    definition: A promotion mechanic that lowers the shelf price for a limited period.
+  - term: Promo ROI
+    synonyms: [promotion ROI, return on trade investment]
+    definition: >-
+      Incremental gross profit of a promotion, net of the post-promotion dip,
+      divided by the trade funding paid for it. The hurdle is 1.0x.
+  - term: OTIF
+    synonyms: [on time in full, service level]
+    definition: Share of deliveries that arrived in the agreed slot with every case ordered.
+  - term: Deduction
+    synonyms: [chargeback, short payment, claim]
+    definition: An amount a retailer withholds from payment of NovaClean invoices.
+  - term: Forward buying
+    synonyms: [pantry loading, stock-piling]
+    definition: Shoppers or retailers buying ahead on promotion, causing a post-promotion dip.
+
+entities:
+  # ---------------------------------------------------------------- reference
+  retailer:
+    table: retailers
+    kind: base
+    domain: commercial
+    class: internal
+    description: The four retail customers NovaClean sells to, with their format and owner.
+    synonyms: [customer, account, banner]
+    primary_key: [retailer_id]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer code (MAXI, VALU, FRSH, PRIM)."}
+      retailer_name: {type: STRING, description: "Retailer name.", synonyms: [customer name, account name]}
+      format: {type: STRING, description: "Store format and operating model."}
+      loyalty_programme: {type: STRING, description: "The retailer's loyalty scheme, or none."}
+      market_share_pct: {type: DOUBLE, description: "Retailer share of the grocery market in percent."}
+      kam_id: {type: STRING, description: "Key Account Manager who owns the account."}
+    foreign_keys:
+      - {columns: [kam_id], references: person}
+
+  person:
+    table: people
+    kind: base
+    domain: reference
+    class: restricted
+    description: NovaClean commercial and finance people and their approval roles.
+    synonyms: [employee, approver, owner]
+    primary_key: [person_id]
+    columns:
+      person_id: {type: STRING, description: "Person code."}
+      full_name: {type: STRING, description: "Full name.", class: restricted}
+      role: {type: STRING, description: "Job role, which sets the approval limit."}
+      retailer_id: {type: STRING, description: "Account owned, for Key Account Managers."}
+      approval_limit_gbp: {type: DOUBLE, description: "Largest dispute, write-off or trade investment the role may approve, in GBP. NULL means no upper limit."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+
+  category:
+    table: categories
+    kind: base
+    domain: reference
+    class: public
+    description: NovaClean's four product categories.
+    synonyms: [product category, segment]
+    primary_key: [category_id]
+    columns:
+      category_id: {type: STRING, description: "Category code (SURF, LAUN, FABC, DISH)."}
+      category_name: {type: STRING, description: "Category name.", synonyms: [category]}
+
+  brand:
+    table: brands
+    kind: base
+    domain: reference
+    class: public
+    description: NovaClean brands; each belongs to one category.
+    primary_key: [brand_id]
+    columns:
+      brand_id: {type: STRING, description: "Brand code."}
+      brand_name: {type: STRING, description: "Brand name (ShineMax, PureWash, SoftFold, BrightDish)."}
+      category_id: {type: STRING, description: "Category of the brand."}
+    foreign_keys:
+      - {columns: [category_id], references: category}
+
+  product:
+    table: products
+    kind: base
+    domain: reference
+    class: internal
+    description: Sellable SKUs with list price and standard cost.
+    synonyms: [SKU, item, article]
+    primary_key: [sku]
+    columns:
+      sku: {type: STRING, description: "Stock keeping unit code.", synonyms: [product code, item code]}
+      product_name: {type: STRING, description: "Product description."}
+      brand_id: {type: STRING, description: "Brand."}
+      category_id: {type: STRING, description: "Category."}
+      pack_format: {type: STRING, description: "Pack format, for example capsules, liquid, refill."}
+      list_price_gbp: {type: DOUBLE, description: "List price per unit invoiced to retailers, in GBP."}
+      cogs_gbp: {type: DOUBLE, description: "Standard cost of goods per unit, in GBP.", class: confidential}
+      is_eco: {type: BOOLEAN, description: "True for eco, concentrate and refill formats."}
+      launch_date: {type: DATE, description: "First week the SKU could be shipped."}
+    foreign_keys:
+      - {columns: [brand_id], references: brand}
+      - {columns: [category_id], references: category}
+
+  week:
+    table: calendar_weeks
+    kind: base
+    domain: reference
+    class: public
+    description: Fiscal calendar at week grain; weeks start on Monday.
+    primary_key: [week_start]
+    columns:
+      week_start: {type: DATE, description: "Monday the week starts.", synonyms: [week]}
+      fiscal_year: {type: INT, description: "Fiscal year (calendar year)."}
+      fiscal_quarter: {type: STRING, description: "Fiscal quarter, for example 2026-Q3.", synonyms: [quarter]}
+      fiscal_month: {type: STRING, description: "Fiscal month, for example 2026-07.", synonyms: [month]}
+      week_of_year: {type: INT, description: "ISO week number."}
+
+  distribution_centre:
+    table: retailer_dcs
+    kind: base
+    domain: supply
+    class: internal
+    description: Retailer distribution centres and hubs NovaClean delivers to.
+    synonyms: [DC, depot, warehouse, hub]
+    primary_key: [dc_id]
+    columns:
+      dc_id: {type: STRING, description: "Distribution centre code."}
+      retailer_id: {type: STRING, description: "Retailer that operates the DC."}
+      dc_name: {type: STRING, description: "Distribution centre name.", synonyms: [DC name, depot name]}
+      region: {type: STRING, description: "Region served."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+
+  dc_closure:
+    table: dc_closures
+    kind: base
+    domain: supply
+    class: internal
+    description: Closures of retailer DCs that the retailer notified to NovaClean.
+    primary_key: [closure_id]
+    columns:
+      closure_id: {type: STRING, description: "Closure code."}
+      dc_id: {type: STRING, description: "Closed distribution centre."}
+      start_date: {type: DATE, description: "First day closed."}
+      end_date: {type: DATE, description: "Last day closed."}
+      reason: {type: STRING, description: "Reason the retailer gave."}
+      notified_date: {type: DATE, description: "Date the retailer notified NovaClean."}
+    foreign_keys:
+      - {columns: [dc_id], references: distribution_centre}
+
+  # ------------------------------------------------------------------ facts
+  sell_in:
+    table: sell_in_weekly
+    kind: base
+    domain: finance
+    class: confidential
+    description: Weekly shipments invoiced to each retailer per SKU, at list price, with the off-invoice discount.
+    synonyms: [shipments, invoiced sales, sell-in]
+    primary_key: [retailer_id, sku, week_start]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer invoiced."}
+      sku: {type: STRING, description: "SKU shipped."}
+      week_start: {type: DATE, description: "Invoice week."}
+      units: {type: BIGINT, description: "Units shipped and invoiced."}
+      gross_sales_gbp: {type: DOUBLE, description: "Units times list price, in GBP.", synonyms: [gross sales, list price sales]}
+      off_invoice_gbp: {type: DOUBLE, description: "Off-invoice discount deducted on the invoice, in GBP."}
+      promo_id: {type: STRING, description: "Promotion the shipment supported, if any."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [sku], references: product}
+      - {columns: [week_start], references: week}
+      - {columns: [promo_id], references: promotion}
+
+  pos:
+    table: pos_weekly
+    kind: base
+    domain: commercial
+    class: internal
+    description: Weekly retailer point-of-sale (sell-out) per SKU, with the modelled baseline.
+    synonyms: [sell-out, EPOS, scan data, consumer sales]
+    primary_key: [retailer_id, sku, week_start]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer."}
+      sku: {type: STRING, description: "SKU."}
+      week_start: {type: DATE, description: "Week."}
+      units_sold: {type: BIGINT, description: "Units scanned at the till."}
+      sales_value_gbp: {type: DOUBLE, description: "Shopper spend at shelf price, in GBP."}
+      baseline_units: {type: BIGINT, description: "Units expected without any promotion."}
+      shelf_price_gbp: {type: DOUBLE, description: "Average shelf price paid, in GBP."}
+      promo_id: {type: STRING, description: "Promotion running that week, if any."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [sku], references: product}
+      - {columns: [week_start], references: week}
+      - {columns: [promo_id], references: promotion}
+
+  promotion:
+    table: promotions
+    kind: base
+    domain: commercial
+    class: confidential
+    description: Promotions agreed with retailers, as planned. Each has a deal sheet PDF in the volume.
+    synonyms: [promo, deal, event, trade promotion]
+    primary_key: [promo_id]
+    columns:
+      promo_id: {type: STRING, description: "Promotion code."}
+      retailer_id: {type: STRING, description: "Retailer running it."}
+      brand_id: {type: STRING, description: "Brand promoted; every SKU of the brand the retailer lists is included."}
+      promo_name: {type: STRING, description: "Promotion name."}
+      mechanic: {type: STRING, description: "TPR, MULTIBUY or FEATURE_DISPLAY.", synonyms: [promo type, mechanism]}
+      depth_pct: {type: DOUBLE, description: "Shelf price reduction in percent."}
+      start_week: {type: DATE, description: "First promotion week."}
+      end_week: {type: DATE, description: "Last promotion week."}
+      agreed_funding_pct: {type: DOUBLE, description: "Funding NovaClean agreed to pay, as percent of promoted gross sales (from the deal sheet)."}
+      planned_incremental_units: {type: BIGINT, description: "Incremental units planned."}
+      deal_sheet_path: {type: STRING, description: "Volume path of the signed deal sheet PDF."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [brand_id], references: brand}
+
+  delivery:
+    table: deliveries
+    kind: base
+    domain: supply
+    class: internal
+    description: Weekly deliveries per retailer DC and category, with on-time and in-full flags.
+    synonyms: [shipment, order delivery]
+    primary_key: [delivery_id]
+    columns:
+      delivery_id: {type: STRING, description: "Delivery code."}
+      retailer_id: {type: STRING, description: "Retailer."}
+      dc_id: {type: STRING, description: "Receiving distribution centre."}
+      category_id: {type: STRING, description: "Category delivered."}
+      week_start: {type: DATE, description: "Delivery week."}
+      cases_ordered: {type: BIGINT, description: "Cases on the purchase order."}
+      cases_delivered: {type: BIGINT, description: "Cases received."}
+      on_time: {type: BOOLEAN, description: "Delivered in the booked slot."}
+      in_full: {type: BOOLEAN, description: "Every ordered case delivered."}
+      invoice_value_gbp: {type: DOUBLE, description: "Invoice value of the cases ordered, in GBP."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [dc_id], references: distribution_centre}
+      - {columns: [category_id], references: category}
+      - {columns: [week_start], references: week}
+
+  deduction:
+    table: deductions
+    kind: base
+    domain: finance
+    class: confidential
+    description: Amounts retailers withheld from NovaClean payments, from the remittance feed. Promo and OTIF deductions also have a notice PDF.
+    synonyms: [chargeback, claim, short payment, deduction claim]
+    primary_key: [deduction_id]
+    columns:
+      deduction_id: {type: STRING, description: "Deduction code from the remittance advice."}
+      retailer_id: {type: STRING, description: "Retailer that deducted."}
+      deduction_date: {type: DATE, description: "Remittance date."}
+      reason_code: {type: STRING, description: "PROMO, OTIF_FINE, SHORTAGE, PRICING or LISTING_FEE.", synonyms: [deduction type, reason]}
+      category_id: {type: STRING, description: "Category the deduction relates to."}
+      promo_id: {type: STRING, description: "Promotion referenced, for promo deductions."}
+      delivery_id: {type: STRING, description: "Delivery referenced, for OTIF fines and shortages."}
+      amount_gbp: {type: DOUBLE, description: "Amount withheld, in GBP.", synonyms: [deduction amount, claimed amount]}
+      notice_path: {type: STRING, description: "Volume path of the retailer's notice PDF, if any."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [category_id], references: category}
+      - {columns: [promo_id], references: promotion}
+      - {columns: [delivery_id], references: delivery}
+
+  trade_accrual:
+    table: trade_accruals
+    kind: base
+    domain: finance
+    class: confidential
+    description: "Trade accruals booked by finance: promo funding at the deal sheet's agreed rate while a promotion runs, and weekly growth-rebate accruals. Promo deductions settle these accruals."
+    synonyms: [accruals, trade accruals]
+    primary_key: [accrual_id]
+    columns:
+      accrual_id: {type: STRING, description: "Accrual code."}
+      retailer_id: {type: STRING, description: "Retailer."}
+      category_id: {type: STRING, description: "Category."}
+      week_start: {type: DATE, description: "Week accrued."}
+      accrual_type: {type: STRING, description: "PROMO_FUNDING or GROWTH_REBATE."}
+      promo_id: {type: STRING, description: "Promotion, for promo funding accruals."}
+      accrual_gbp: {type: DOUBLE, description: "Amount accrued, in GBP."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [category_id], references: category}
+      - {columns: [week_start], references: week}
+      - {columns: [promo_id], references: promotion}
+
+  commercial_plan:
+    table: commercial_plan
+    kind: base
+    domain: finance
+    class: confidential
+    description: Annual commercial plan per retailer and category (gross sales, trade spend, net revenue).
+    synonyms: [budget, plan, target]
+    primary_key: [retailer_id, category_id, fiscal_year]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer."}
+      category_id: {type: STRING, description: "Category."}
+      fiscal_year: {type: INT, description: "Plan year."}
+      planned_gross_sales_gbp: {type: DOUBLE, description: "Planned gross sales, in GBP."}
+      planned_trade_spend_gbp: {type: DOUBLE, description: "Planned trade spend, in GBP."}
+      planned_net_revenue_gbp: {type: DOUBLE, description: "Planned net revenue, in GBP."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [category_id], references: category}
+
+  # ---------------------------------------------------------------- derived
+  gtn_line:
+    table: gtn_lines
+    kind: derived
+    domain: finance
+    class: confidential
+    description: The gross-to-net bridge per retailer, category and week, one row per line. Amounts are signed (gross positive, deductions negative).
+    synonyms: [revenue waterfall, P&L bridge]
+    primary_key: [retailer_id, category_id, week_start, line]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer."}
+      category_id: {type: STRING, description: "Category."}
+      week_start: {type: DATE, description: "Week."}
+      line: {type: STRING, description: "GROSS_SALES, OFF_INVOICE, PROMO_FUNDING (accrued), GROWTH_REBATE (accrued), UNRESOLVED_DEDUCTIONS (promo deductions above their accrual), OTIF_FINES or OTHER_DEDUCTIONS.", synonyms: [GTN line, bridge line]}
+      amount_gbp: {type: DOUBLE, description: "Signed amount, in GBP."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [category_id], references: category}
+      - {columns: [week_start], references: week}
+
+  promo_result:
+    table: promo_results
+    kind: derived
+    domain: commercial
+    class: confidential
+    description: Post-event evaluation of each promotion, one row per promotion, including the post-promotion dip.
+    synonyms: [promo evaluation, post-event analysis]
+    primary_key: [promo_id]
+    columns:
+      promo_id: {type: STRING, description: "Promotion."}
+      retailer_id: {type: STRING, description: "Retailer."}
+      brand_id: {type: STRING, description: "Brand."}
+      category_id: {type: STRING, description: "Category."}
+      start_week: {type: DATE, description: "First promotion week."}
+      promo_units: {type: BIGINT, description: "Units sold during the promotion."}
+      baseline_units: {type: BIGINT, description: "Baseline units for the promotion weeks."}
+      incremental_units: {type: BIGINT, description: "Promotion units minus baseline."}
+      post_promo_dip_units: {type: BIGINT, description: "Baseline units lost in the four weeks after the promotion."}
+      net_incremental_units: {type: BIGINT, description: "Incremental units minus the post-promotion dip."}
+      promoted_gross_sales_gbp: {type: DOUBLE, description: "Gross sales shipped for the promotion, in GBP."}
+      funding_gbp: {type: DOUBLE, description: "Trade funding at the agreed rate, in GBP."}
+      incremental_gross_profit_gbp: {type: DOUBLE, description: "Net incremental units times promoted unit margin, in GBP."}
+    foreign_keys:
+      - {columns: [promo_id], references: promotion}
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [brand_id], references: brand}
+      - {columns: [category_id], references: category}
+
+  plan_vs_actual:
+    table: plan_vs_actual
+    kind: derived
+    domain: finance
+    class: confidential
+    description: Actual gross-to-net per retailer, category and fiscal quarter next to the commercial plan (a quarter of the annual plan).
+    synonyms: [plan vs actual, budget variance]
+    primary_key: [retailer_id, category_id, fiscal_quarter]
+    columns:
+      retailer_id: {type: STRING, description: "Retailer."}
+      category_id: {type: STRING, description: "Category."}
+      fiscal_year: {type: INT, description: "Fiscal year."}
+      fiscal_quarter: {type: STRING, description: "Fiscal quarter, for example 2026-Q3."}
+      actual_gross_sales_gbp: {type: DOUBLE, description: "Actual gross sales, in GBP."}
+      actual_net_revenue_gbp: {type: DOUBLE, description: "Actual net revenue, in GBP."}
+      planned_gross_sales_gbp: {type: DOUBLE, description: "Planned gross sales for the quarter, in GBP."}
+      planned_net_revenue_gbp: {type: DOUBLE, description: "Planned net revenue for the quarter, in GBP."}
+    foreign_keys:
+      - {columns: [retailer_id], references: retailer}
+      - {columns: [category_id], references: category}
+
+  # -------------------------------------------------------------- extracted
+  agreement_term:
+    table: agreement_terms
+    kind: extracted
+    domain: commercial
+    class: confidential
+    description: Trade terms extracted from the signed trade agreement PDFs with ai_parse_document and ai_extract.
+    synonyms: [trade terms, contract terms, joint business agreement]
+    primary_key: [agreement_id]
+    columns:
+      agreement_id: {type: STRING, description: "Agreement reference printed on the PDF."}
+      retailer_name: {type: STRING, description: "Retailer named in the agreement."}
+      off_invoice_pct: {type: DOUBLE, description: "Off-invoice discount in percent."}
+      growth_rebate_pct: {type: DOUBLE, description: "Growth rebate in percent of gross sales."}
+      growth_rebate_threshold_pct: {type: DOUBLE, description: "Year-on-year growth needed to earn the rebate, in percent."}
+      promo_funding_cap_pct: {type: DOUBLE, description: "Maximum promotional funding per event, in percent of promoted gross sales."}
+      otif_target_pct: {type: DOUBLE, description: "OTIF target in percent."}
+      otif_fine_pct: {type: DOUBLE, description: "OTIF fine in percent of the invoice value of failed deliveries."}
+      otif_exemption: {type: STRING, description: "Clause listing when no OTIF charge applies."}
+      dispute_window_days: {type: INT, description: "Days NovaClean has to dispute a deduction."}
+      payment_terms_days: {type: INT, description: "Payment terms in days."}
+      listing_fee_gbp: {type: DOUBLE, description: "Listing fee per new SKU, in GBP."}
+      source_path: {type: STRING, description: "Volume path of the PDF."}
+
+  deal_sheet_term:
+    table: deal_sheet_terms
+    kind: extracted
+    domain: commercial
+    class: confidential
+    description: Promotion terms extracted from signed deal sheet PDFs.
+    synonyms: [deal sheet, promotion agreement]
+    primary_key: [promo_id]
+    columns:
+      promo_id: {type: STRING, description: "Promotion reference printed on the deal sheet."}
+      retailer_name: {type: STRING, description: "Retailer."}
+      brand_name: {type: STRING, description: "Brand promoted."}
+      mechanic: {type: STRING, description: "Promotion mechanic."}
+      depth_pct: {type: DOUBLE, description: "Shelf price reduction in percent."}
+      start_date: {type: DATE, description: "First promotion day."}
+      end_date: {type: DATE, description: "Last promotion day."}
+      agreed_funding_pct: {type: DOUBLE, description: "Funding rate agreed, in percent of promoted gross sales."}
+      source_path: {type: STRING, description: "Volume path of the PDF."}
+
+  deduction_notice:
+    table: deduction_notices
+    kind: extracted
+    domain: finance
+    class: confidential
+    description: Retailer deduction notices extracted from PDFs; these state the claimed rate and the reason.
+    synonyms: [claim notice, debit note]
+    primary_key: [deduction_id]
+    columns:
+      deduction_id: {type: STRING, description: "Deduction reference on the notice."}
+      retailer_name: {type: STRING, description: "Retailer."}
+      reason: {type: STRING, description: "Reason stated on the notice."}
+      promo_reference: {type: STRING, description: "Promotion referenced, if any."}
+      dc_name: {type: STRING, description: "Distribution centre referenced, if any."}
+      period_start: {type: DATE, description: "Start of the period claimed."}
+      period_end: {type: DATE, description: "End of the period claimed."}
+      claimed_rate_pct: {type: DOUBLE, description: "Funding or fine rate the retailer applied, in percent."}
+      claimed_amount_gbp: {type: DOUBLE, description: "Amount claimed, in GBP."}
+      source_path: {type: STRING, description: "Volume path of the PDF."}
+
+# Metric views: the governed KPI layer. Sources and joins name tables by their
+# short name; the compiler qualifies them with the pack's catalog and schema.
+metric_views:
+  gtn_metrics:
+    comment: Gross-to-net bridge and net revenue realisation by retailer, category and period.
+    source: gtn_lines
+    joins:
+      - {name: dim_retailer, source: retailers, "on": source.retailer_id = dim_retailer.retailer_id}
+      - {name: dim_category, source: categories, "on": source.category_id = dim_category.category_id}
+      - {name: dim_week, source: calendar_weeks, "on": source.week_start = dim_week.week_start}
+    dimensions:
+      - {name: Retailer, expr: dim_retailer.retailer_name, synonyms: [customer, account]}
+      - {name: Category, expr: dim_category.category_name}
+      - {name: Fiscal Year, expr: dim_week.fiscal_year}
+      - {name: Fiscal Quarter, expr: dim_week.fiscal_quarter, synonyms: [quarter]}
+      - {name: Fiscal Month, expr: dim_week.fiscal_month, synonyms: [month]}
+      - {name: Week, expr: source.week_start}
+      - {name: GTN Line, expr: source.line, synonyms: [bridge line, waterfall step]}
+    measures:
+      - {name: Gross Sales, expr: "SUM(source.amount_gbp) FILTER (WHERE source.line = 'GROSS_SALES')", synonyms: [gross revenue, list price sales], currency: GBP}
+      - {name: Off-Invoice, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'OFF_INVOICE')", currency: GBP}
+      - {name: Promo Funding, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'PROMO_FUNDING')", synonyms: [promotional funding, promo deductions], currency: GBP}
+      - {name: Growth Rebates, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'GROWTH_REBATE')", currency: GBP}
+      - {name: OTIF Fines, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'OTIF_FINES')", synonyms: [service fines, OTIF penalties], currency: GBP}
+      - {name: Unresolved Deductions, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'UNRESOLVED_DEDUCTIONS')", synonyms: [deductions above accrual, unmatched deductions, over-claims], currency: GBP}
+      - {name: Other Deductions, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line = 'OTHER_DEDUCTIONS')", currency: GBP}
+      - {name: Trade Spend, expr: "-SUM(source.amount_gbp) FILTER (WHERE source.line <> 'GROSS_SALES')", synonyms: [trade investment, trade money], currency: GBP}
+      - {name: Net Revenue, expr: SUM(source.amount_gbp), synonyms: [net sales, NSV], currency: GBP}
+      - {name: Trade Spend Rate, expr: "MEASURE(`Trade Spend`) / MEASURE(`Gross Sales`)", synonyms: [trade spend percent, trade rate], percent: true}
+      - {name: Net Revenue Realisation, expr: "MEASURE(`Net Revenue`) / MEASURE(`Gross Sales`)", synonyms: [realisation, net to gross], percent: true}
+
+  promo_metrics:
+    comment: Promotion effectiveness, one row per promotion, net of the post-promotion dip.
+    source: promo_results
+    joins:
+      - {name: dim_promo, source: promotions, "on": source.promo_id = dim_promo.promo_id}
+      - {name: dim_retailer, source: retailers, "on": source.retailer_id = dim_retailer.retailer_id}
+      - {name: dim_brand, source: brands, "on": source.brand_id = dim_brand.brand_id}
+      - {name: dim_week, source: calendar_weeks, "on": source.start_week = dim_week.week_start}
+    dimensions:
+      - {name: Promotion, expr: dim_promo.promo_name, synonyms: [promo, deal]}
+      - {name: Promotion ID, expr: source.promo_id}
+      - {name: Mechanic, expr: dim_promo.mechanic, synonyms: [promo type]}
+      - {name: Depth Band, expr: "CASE WHEN dim_promo.depth_pct > 30 THEN 'Deeper than 30%' WHEN dim_promo.depth_pct >= 20 THEN '20-30%' ELSE 'Under 20%' END"}
+      - {name: Retailer, expr: dim_retailer.retailer_name}
+      - {name: Brand, expr: dim_brand.brand_name}
+      - {name: Fiscal Quarter, expr: dim_week.fiscal_quarter, synonyms: [quarter]}
+      - {name: Fiscal Year, expr: dim_week.fiscal_year}
+    measures:
+      - {name: Promotions, expr: COUNT(1)}
+      - {name: Incremental Units, expr: SUM(source.incremental_units)}
+      - {name: Post-Promo Dip Units, expr: SUM(source.post_promo_dip_units), synonyms: [forward buying, pantry loading]}
+      - {name: Net Incremental Units, expr: SUM(source.net_incremental_units)}
+      - {name: Uplift, expr: "SUM(source.promo_units) / SUM(source.baseline_units) - 1", synonyms: [lift], percent: true}
+      - {name: Trade Funding, expr: SUM(source.funding_gbp), synonyms: [promo spend], currency: GBP}
+      - {name: Incremental Gross Profit, expr: SUM(source.incremental_gross_profit_gbp), currency: GBP}
+      - {name: Promo ROI, expr: "MEASURE(`Incremental Gross Profit`) / MEASURE(`Trade Funding`)", synonyms: [ROI, return on trade investment]}
+
+  deduction_metrics:
+    comment: Retailer deductions by reason, retailer and period.
+    source: deductions
+    joins:
+      - {name: dim_retailer, source: retailers, "on": source.retailer_id = dim_retailer.retailer_id}
+      - {name: dim_category, source: categories, "on": source.category_id = dim_category.category_id}
+    dimensions:
+      - {name: Retailer, expr: dim_retailer.retailer_name}
+      - {name: Category, expr: dim_category.category_name}
+      - {name: Reason, expr: source.reason_code, synonyms: [deduction type, reason code]}
+      - {name: Deduction Month, expr: "DATE_FORMAT(source.deduction_date, 'yyyy-MM')", synonyms: [month]}
+      - {name: Deduction Quarter, expr: "CONCAT(YEAR(source.deduction_date), '-Q', QUARTER(source.deduction_date))", synonyms: [quarter]}
+    measures:
+      - {name: Deductions, expr: COUNT(1), synonyms: [number of deductions]}
+      - {name: Deducted Amount, expr: SUM(source.amount_gbp), synonyms: [deduction amount, amount withheld], currency: GBP}
+
+  otif_metrics:
+    comment: Delivery service levels (OTIF and fill rate) by retailer, DC, category and period.
+    source: deliveries
+    joins:
+      - {name: dim_retailer, source: retailers, "on": source.retailer_id = dim_retailer.retailer_id}
+      - {name: dim_dc, source: retailer_dcs, "on": source.dc_id = dim_dc.dc_id}
+      - {name: dim_category, source: categories, "on": source.category_id = dim_category.category_id}
+      - {name: dim_week, source: calendar_weeks, "on": source.week_start = dim_week.week_start}
+    dimensions:
+      - {name: Retailer, expr: dim_retailer.retailer_name}
+      - {name: Distribution Centre, expr: dim_dc.dc_name, synonyms: [DC, depot]}
+      - {name: Category, expr: dim_category.category_name}
+      - {name: Fiscal Quarter, expr: dim_week.fiscal_quarter, synonyms: [quarter]}
+      - {name: Fiscal Month, expr: dim_week.fiscal_month, synonyms: [month]}
+      - {name: Week, expr: source.week_start}
+    measures:
+      - {name: Deliveries, expr: COUNT(1)}
+      - {name: OTIF, expr: "AVG(CASE WHEN source.on_time AND source.in_full THEN 1.0 ELSE 0.0 END)", synonyms: [on time in full, service level], percent: true}
+      - {name: Fill Rate, expr: "SUM(source.cases_delivered) / SUM(source.cases_ordered)", synonyms: [case fill], percent: true}
+      - {name: Failed Delivery Value, expr: "SUM(CASE WHEN NOT (source.on_time AND source.in_full) THEN source.invoice_value_gbp ELSE 0 END)", currency: GBP}
+
+  plan_metrics:
+    comment: Net revenue and realisation against the commercial plan, by retailer, category and quarter.
+    source: plan_vs_actual
+    joins:
+      - {name: dim_retailer, source: retailers, "on": source.retailer_id = dim_retailer.retailer_id}
+      - {name: dim_category, source: categories, "on": source.category_id = dim_category.category_id}
+    dimensions:
+      - {name: Retailer, expr: dim_retailer.retailer_name}
+      - {name: Category, expr: dim_category.category_name}
+      - {name: Fiscal Year, expr: source.fiscal_year}
+      - {name: Fiscal Quarter, expr: source.fiscal_quarter, synonyms: [quarter]}
+    measures:
+      - {name: Actual Net Revenue, expr: SUM(source.actual_net_revenue_gbp), currency: GBP}
+      - {name: Planned Net Revenue, expr: SUM(source.planned_net_revenue_gbp), synonyms: [budget, plan], currency: GBP}
+      - {name: Net Revenue vs Plan, expr: "MEASURE(`Actual Net Revenue`) - MEASURE(`Planned Net Revenue`)", synonyms: [variance to plan], currency: GBP}
+      - {name: Actual Realisation, expr: "SUM(source.actual_net_revenue_gbp) / SUM(source.actual_gross_sales_gbp)", percent: true}
+      - {name: Planned Realisation, expr: "SUM(source.planned_net_revenue_gbp) / SUM(source.planned_gross_sales_gbp)", percent: true}
+      - {name: Realisation Gap Points, expr: "(MEASURE(`Planned Realisation`) - MEASURE(`Actual Realisation`)) * 100", synonyms: [points below plan, realisation gap]}

@@ -33,9 +33,10 @@ repos:
         additional_dependencies:
           - "pydantic>=2.0"
           - "pydantic-settings>=2.3.0"
-          - "databricks-sdk>=0.154.0"
+          - "databricks-sdk>=0.171.0"
           - "mlflow>=3.17,<3.18"
           - "pandas-stubs>=2.0"
+          - "types-PyYAML>=6.0"
         args: ["--config-file=pyproject.toml", "src/"]
         pass_filenames: false
 

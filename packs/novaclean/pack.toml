@@ -1,0 +1,24 @@
+# NovaClean Home Care: the main demo. A fictional CPG company (the same one as
+# the JBP Copilot fact pack) asks "where did the trade money go?". Its data,
+# PDFs and policy manual are generated from facts.yaml and storylines.yaml.
+
+[pack]
+name = "novaclean"
+title = "NovaClean Home Care commercial control tower (Genie Agent + Agent Bricks copilot)"
+frozen = false
+kinds = ["policy", "structured", "mixed", "graph", "action", "out_of_scope"]
+targets = ["genie", "extraction", "copilot"]
+corpus = "corpus"
+seed = "evals/seed.jsonl"
+
+[settings]
+schema = "novaclean"
+volume = "raw"
+experiment_path = "/Shared/abx/novaclean-copilot"
+
+# Pack content files, relative to this folder.
+[files]
+facts = "facts.yaml"
+storylines = "storylines.yaml"
+ontology = "ontology.yaml"
+ground_truth = "ground_truth.json"

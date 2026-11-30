@@ -1,0 +1,171 @@
+# NovaClean Home Care: the canonical commercial facts.
+#
+# One source of truth for every number the demo depends on. The data generator
+# reads it, the PDFs (trade agreements, deal sheets, deduction notices) are
+# rendered from it, the policy manual quotes it, and tests check that all three
+# agree. Change a fact here, regenerate, and update the corpus in the same PR
+# (AGENTS.md).
+#
+# Everything is fictional. The company, retailers and brands match the user's
+# JBP Copilot fact pack ("NovaClean JBP Fact Base"), which is in GBP.
+
+company:
+  name: NovaClean Home Care
+  short: NovaClean
+  currency: GBP
+  fiscal_year_starts: january      # fiscal year = calendar year; Q1 = Jan-Mar
+  data_start: "2025-01-06"         # first Monday of FY2025
+  data_end: "2026-11-23"           # last complete week before the demo date
+  # Share of the retailer's shelf price that NovaClean invoices (list price).
+  manufacturer_share_of_retail: 0.72
+
+categories:
+  - {id: SURF, name: Surface Cleaners, brand: SHINEMAX}
+  - {id: LAUN, name: Laundry Detergents, brand: PUREWASH}
+  - {id: FABC, name: Fabric Conditioners, brand: SOFTFOLD}
+  - {id: DISH, name: Dishwashing, brand: BRIGHTDISH}
+
+brands:
+  - {id: SHINEMAX, name: ShineMax, category: SURF}
+  - {id: PUREWASH, name: PureWash, category: LAUN}
+  - {id: SOFTFOLD, name: SoftFold, category: FABC}
+  - {id: BRIGHTDISH, name: BrightDish, category: DISH}
+
+# Retailer terms. These are what the trade-agreement PDFs say; the extraction
+# gate compares ai_extract output against exactly these values.
+retailers:
+  - id: MAXI
+    name: MaxiMart
+    format: National hypermarket and supermarket
+    loyalty: MaxiCard
+    market_share_pct: 13.5
+    sku_coverage: 1.0              # share of the range listed
+    agreement:
+      id: TA-MAXI-2026
+      signed: "2025-11-14"
+      off_invoice_pct: 4.0
+      growth_rebate_pct: 2.0
+      growth_rebate_threshold_pct: 5.0
+      promo_funding_cap_pct: 28.0
+      otif_target_pct: 95.0
+      otif_fine_pct: 3.0
+      dispute_window_days: 90
+      payment_terms_days: 45
+      listing_fee_gbp: 0
+      otif_exemption: >-
+        No OTIF charge applies to a delivery affected by a Retailer-caused
+        disruption, including a closure of the receiving distribution centre that
+        the Retailer has notified, or a booking slot the Retailer refused.
+    dcs:
+      - {id: MAXI-NG, name: Northgate DC, region: North}
+      - {id: MAXI-RV, name: Riverside DC, region: Midlands}
+      - {id: MAXI-SH, name: Southhaven DC, region: South}
+  - id: VALU
+    name: ValuDepot
+    format: Hard discounter
+    loyalty: none
+    market_share_pct: 9.4
+    sku_coverage: 0.5
+    agreement:
+      id: TA-VALU-2026
+      signed: "2025-12-02"
+      off_invoice_pct: 6.0
+      growth_rebate_pct: 1.5
+      growth_rebate_threshold_pct: 4.0
+      promo_funding_cap_pct: 25.0
+      otif_target_pct: 97.0
+      otif_fine_pct: 5.0
+      dispute_window_days: 60
+      payment_terms_days: 30
+      listing_fee_gbp: 2500
+      otif_exemption: >-
+        No OTIF charge applies where the Retailer refused or rescheduled the
+        booked delivery slot.
+    dcs:
+      - {id: VALU-CE, name: Central DC, region: Midlands}
+      - {id: VALU-EA, name: Eastport DC, region: East}
+  - id: FRSH
+    name: FreshHold
+    format: Premium supermarket
+    loyalty: FreshClub
+    market_share_pct: 6.8
+    sku_coverage: 0.8
+    agreement:
+      id: TA-FRSH-2026
+      signed: "2025-11-28"
+      off_invoice_pct: 2.5
+      growth_rebate_pct: 2.5
+      growth_rebate_threshold_pct: 6.0
+      promo_funding_cap_pct: 30.0
+      otif_target_pct: 92.0
+      otif_fine_pct: 2.0
+      dispute_window_days: 120
+      payment_terms_days: 60
+      listing_fee_gbp: 0
+      otif_exemption: >-
+        No OTIF charge applies to a delivery affected by a Retailer-caused
+        disruption or by force majeure.
+    dcs:
+      - {id: FRSH-WF, name: Westfield DC, region: South}
+      - {id: FRSH-HL, name: Highland DC, region: North}
+  - id: PRIM
+    name: PrimaStore
+    format: Drug and convenience chain
+    loyalty: PrimaPoints
+    market_share_pct: 5.1
+    sku_coverage: 0.45
+    agreement:
+      id: TA-PRIM-2026
+      signed: "2025-12-10"
+      off_invoice_pct: 3.5
+      growth_rebate_pct: 1.0
+      growth_rebate_threshold_pct: 3.0
+      promo_funding_cap_pct: 28.0
+      otif_target_pct: 95.0
+      otif_fine_pct: 3.0
+      dispute_window_days: 90
+      payment_terms_days: 45
+      listing_fee_gbp: 0
+      otif_exemption: >-
+        No OTIF charge applies to a delivery affected by a closure of the
+        receiving store hub that the Retailer has notified.
+    dcs:
+      - {id: PRIM-MH, name: Metro Hub, region: South}
+      - {id: PRIM-NH, name: Northern Hub, region: North}
+
+# The commercial policy manual's parameters.
+policy:
+  approval_limits_gbp:             # disputes, write-offs and trade investment
+    Key Account Manager: 25000
+    Head of Sales: 100000
+    Commercial Director: 250000
+    Chief Financial Officer: null  # above the Commercial Director's limit
+  default_dispute_window_days: 60  # when an agreement names none
+  promo_roi_hurdle: 1.0            # incremental gross profit / trade funding
+  promo_roi_target: 1.5
+  max_tpr_depth_pct: 30            # deeper needs Head of Sales approval
+  max_promo_weeks_per_brand_retailer_year: 12
+  post_promo_window_weeks: 4
+  # NovaClean funds most of a price promotion: agreed funding is about this
+  # share of the shelf-price depth, in percent of promoted gross sales.
+  funding_share_of_depth: 0.7
+
+# Annual NovaClean retail sales value per retailer and category, GBP millions:
+# category value times NovaClean brand share, from the JBP fact base
+# The generator scales sell-in
+# to these, so both demos tell the same size of story.
+jbp_retail_value_m:
+  MAXI: {SURF: 8.253, LAUN: 14.841, FABC: 7.858, DISH: 12.249}
+  VALU: {SURF: 12.343, LAUN: 13.167, FABC: 13.257, DISH: 4.326}
+  FRSH: {SURF: 8.201, LAUN: 6.565, FABC: 8.541, DISH: 8.885}
+  PRIM: {SURF: 9.480, LAUN: 9.267, FABC: 14.746, DISH: 8.660}
+
+people:
+  - {id: P-KAM-MAXI, name: Hannah Okafor, role: Key Account Manager, retailer: MAXI}
+  - {id: P-KAM-VALU, name: Tomasz Wilk, role: Key Account Manager, retailer: VALU}
+  - {id: P-KAM-FRSH, name: Amelia Grant, role: Key Account Manager, retailer: FRSH}
+  - {id: P-KAM-PRIM, name: Rohan Mehta, role: Key Account Manager, retailer: PRIM}
+  - {id: P-HOS, name: Clara Lindqvist, role: Head of Sales, retailer: null}
+  - {id: P-CD, name: Marcus Bell, role: Commercial Director, retailer: null}
+  - {id: P-CFO, name: Ines Duarte, role: Chief Financial Officer, retailer: null}
+  - {id: P-FBP, name: Leo Brandt, role: Finance Business Partner, retailer: null}
